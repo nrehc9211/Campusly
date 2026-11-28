@@ -1,0 +1,6 @@
+# Paste your Spectrum courses and deadlines here, one per line:
+# courseCode|course name|assignment title|due date (YYYY-MM-DD)|attended/total
+# Only the first two fields are required. Lines starting with # are ignored.
+WIX1002|Fundamentals of Programming|Lab test 2|2026-11-30|11/12
+WIA1003|Computer Systems Architecture|Tutorial 6|2026-12-03|8/12
+WIA1003|Computer Systems Architecture|Quiz 3|2026-12-05|

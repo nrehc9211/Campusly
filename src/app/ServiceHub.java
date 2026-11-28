@@ -1,0 +1,126 @@
+package app;
+
+import ai.AIHelper;
+import ai.CampusAssistant;
+import ai.PromptGuard;
+import ai.ResumeBuilder;
+import ai.StudyPlanner;
+import ai.TeamFitAssistant;
+import exception.InvalidInputException;
+import exception.NotFoundException;
+import exception.UnauthorizedException;
+import manager.AvailabilityCalculator;
+import manager.CalendarManager;
+import manager.ChatHistoryManager;
+import manager.CourseManager;
+import manager.EventManager;
+import manager.FaqManager;
+import manager.OtpService;
+import manager.PhotoManager;
+import manager.PostManager;
+import manager.ReportGenerator;
+import manager.ResumeManager;
+import manager.TeamManager;
+import manager.UserManager;
+import model.LostFoundPost;
+import model.Post;
+import model.SecondHandPost;
+import model.TeamPost;
+import model.User;
+import util.Config;
+import util.FileManager;
+
+/**
+ * Creates every manager once, loads all txt files, and gives the web API one place
+ * to reach the backend. It also holds the few actions that need two managers together.
+ */
+public class ServiceHub {
+    public final Config config;
+    public final UserManager users;
+    public final PostManager posts;
+    public final TeamManager teams;
+    public final CourseManager courses;
+    public final ResumeManager resumes;
+    public final FaqManager faq;
+    public final EventManager events;
+    public final CalendarManager calendar;
+    public final AvailabilityCalculator availability;
+    public final ChatHistoryManager chat;
+    public final PhotoManager photos;
+    public final OtpService otp;
+    public final AIHelper ai;
+    public final PromptGuard guard;
+    public final CampusAssistant assistant;
+    public final ResumeBuilder resumeBuilder;
+    public final StudyPlanner planner;
+    public final TeamFitAssistant teamFit;
+    public final ReportGenerator reports;
+
+    public ServiceHub() {
+        config = new Config(FileManager.CONFIG_FILE);
+
+        users = new UserManager();
+        users.load();
+        posts = new PostManager();
+        posts.load();
+        teams = new TeamManager(posts, users);
+        teams.load();
+        courses = new CourseManager();
+        courses.load();
+        resumes = new ResumeManager();
+        resumes.load();
+        faq = new FaqManager();
+        faq.load();
+        events = new EventManager();
+        events.load();
+        calendar = new CalendarManager(courses);
+        calendar.load();
+        teams.connect(calendar, events);
+        availability = new AvailabilityCalculator(calendar);
+        chat = new ChatHistoryManager();
+        chat.load();
+        photos = new PhotoManager();
+        otp = new OtpService();
+
+        ai = new AIHelper(config);
+        guard = new PromptGuard(config);
+        assistant = new CampusAssistant(faq, posts, teams, events, courses, ai, guard);
+        resumeBuilder = new ResumeBuilder(resumes, ai, guard);
+        planner = new StudyPlanner(courses, ai, guard);
+        teamFit = new TeamFitAssistant(teams, ai, guard);
+        reports = new ReportGenerator(users, posts, teams, courses, faq, events);
+    }
+
+    /** Deletes a post; a team's join requests and a post's photo are removed too. */
+    public Post deletePost(User user, String postId, String group)
+            throws NotFoundException, UnauthorizedException, InvalidInputException {
+        Post removed = posts.deletePost(user, postId, group);
+        if (removed instanceof TeamPost) {
+            teams.removeRequestsForTeam(removed.getId());
+        } else if (removed instanceof LostFoundPost) {
+            photos.deletePhoto(((LostFoundPost) removed).getPhoto());
+        } else if (removed instanceof SecondHandPost) {
+            photos.deletePhoto(((SecondHandPost) removed).getPhoto());
+        }
+        return removed;
+    }
+
+    /**
+     * Claim (lost & found) / Contact seller (market): returns the poster so the
+     * page can show their email. You cannot contact yourself or a closed post.
+     */
+    public User getPosterContact(User requester, String postId, String group)
+            throws NotFoundException, InvalidInputException {
+        Post p = posts.findById(postId);
+        if (group.equals("LOSTFOUND") && !(p instanceof LostFoundPost) || group.equals("SALE") && !(p instanceof SecondHandPost)) {
+            throw new InvalidInputException("Post " + p.getId() + " is not a " + group + " post.");
+        }
+        if (p.isOwnedBy(requester.getId())) {
+            throw new InvalidInputException("This is your own post.");
+        }
+        if (!p.isOpen()) {
+            throw new InvalidInputException("This item is already " + p.getStatus() + ".");
+        }
+        return users.findById(p.getOwnerId());
+    }
+}
