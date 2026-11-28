@@ -1,0 +1,9 @@
+# Campus FAQ for the campus assistant: keyword1,keyword2,...|answer
+# IMPORTANT: these are PLACEHOLDER entries for testing only.
+# Replace every answer with text copied from official UM pages (um.edu.my) before submission.
+scholarship,biasiswa,scholarships|[SAMPLE - replace with official UM text] Scholarship information is announced by the university and the faculty. Check the official UM scholarship page and contact the Student Affairs office for application steps.
+hostel,college,kolej,accommodation,residential|[SAMPLE - replace with official UM text] Residential college (hostel) applications are made through the official UM residential system each semester. Contact your residential college office for details.
+exam,examination,final,timetable|[SAMPLE - replace with official UM text] The final examination timetable is released by the Examination Unit. Check the official UM academic calendar and your faculty announcements.
+library,perpustakaan,book|[SAMPLE - replace with official UM text] The UM Library offers book loans, study spaces and online databases. See the official library website for opening hours.
+spectrum,moodle,elearning|[SAMPLE - replace with official UM text] Spectrum is UM's Moodle-based learning site where lecturers post notes, assignments and deadlines. Log in with your UM account.
+add drop,add/drop,register course,course registration|[SAMPLE - replace with official UM text] Course registration and add/drop follow the dates in the official UM academic calendar. Check with your faculty office if you have problems.

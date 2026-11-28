@@ -1,0 +1,9 @@
+TEAM|P0001|U0002|LoopLab|We're building a practical way to help students reuse everyday items and reduce campus waste. We'd love a designer and a frontend developer.|OPEN|2026-11-20|Hackathon|E0001|UI/UX design,React,User research|Weekday evenings|4|2
+TEAM|P0002|U0004|Pitch Perfect|We're developing a student venture that makes campus life simpler. Looking for a teammate who enjoys market research and storytelling.|OPEN|2026-11-21|Business|E0002|Marketing,Research,Pitching|Weekends|3|2
+TEAM|P0003|U0006|Circuit Collective|We're building a small autonomous robot for a campus challenge. Looking for teammates who like hands-on prototyping.|OPEN|2026-11-22|Engineering|E0003|Python,Electronics,Prototyping|Weekday afternoons|4|2
+FOUND|P0004|U0005|Silver digital camera|A little memory-maker, looking for home. Found on a reading desk.|OPEN|2026-11-23|Electronics|Main library · Level 2|2026-11-23|
+FOUND|P0005|U0001|Lavender water bottle|Lavender bottle with a sticker, found after the WIX1002 lecture.|OPEN|2026-11-22|Bottle|Student centre|2026-11-22|
+LOST|P0006|U0002|Scientific calculator|Casio fx-570, name sticker on the back.|OPEN|2026-11-22|Electronics|Engineering block|2026-11-21|
+SALE|P0007|U0004|Wireless headphones|Warm beige over-ear headphones. Cable included.|AVAILABLE|2026-11-24|80.0|Like new|Electronics|Student centre|
+SALE|P0008|U0003|Mathematics textbook set|Calculus and linear algebra, some highlights.|AVAILABLE|2026-11-23|45.0|Good|Books|Main library|
+SALE|P0009|U0001|Sage desk lamp|Works well, warm light.|AVAILABLE|2026-11-22|25.0|Like new|Room essentials|Residential college|
