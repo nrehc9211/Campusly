@@ -41,7 +41,7 @@ public class ResumeBuilder {
             + "Original: " + bullet.trim() + "\n"
             + "Reply with the new bullet only.";
         try {
-            String reply = ai.ask(prompt).trim();
+            String reply = ai.ask(prompt, s.getId()).trim();
             int nl = reply.indexOf('\n');
             if (nl > 0) {
                 reply = reply.substring(0, nl).trim();               // keep one line only

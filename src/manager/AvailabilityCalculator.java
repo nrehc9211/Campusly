@@ -27,7 +27,7 @@ public class AvailabilityCalculator {
         CalendarEntry[] week = calendar.getWeek(userId, false, weekStart);
         for (int i = 0; i < week.length; i++) {
             int day = (int) (LocalDate.parse(week[i].getDate()).toEpochDay() - weekStart.toEpochDay());
-            if (day < 0 || day >= DAYS) {
+            if (day < 0 || day >= DAYS || week[i].isAllDay()) {     // all-day notes do not block teamwork
                 continue;
             }
             int from = (week[i].getStartMinutes() - FIRST_MINUTE) / 30;
