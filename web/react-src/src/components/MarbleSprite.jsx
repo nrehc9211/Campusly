@@ -3,7 +3,7 @@
 // Framer controls and TypeScript removed; the canvas is transparent (alpha) so many small sprites
 // can float on the galaxy; the adaptive-resolution pacing was dropped (the sprites are tiny).
 // The ray-traced glass capsule shader and the look/blink/lean logic are unchanged.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 const DEF = {
   restX: 12, restY: 10, roll: -10, maxTurn: 38, seamAngle: 55, seamTilt: 64, seamOffset: -5,
@@ -255,6 +255,30 @@ function compile(gl, type, src) {
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.warn('MarbleSprite:', gl.getShaderInfoLog(sh)); gl.deleteShader(sh); return null; }
   return sh;
 }
+// CAMPUSLY: browsers allow only about 16 WebGL contexts, so every planet is drawn by ONE hidden
+// WebGL canvas and then copied to its own small 2D canvas.
+const UNI = ['uCenter', 'uRadius', 'uSeamN', 'uSeamD', 'uRi', 'uLip', 'uBallC', 'uBallR', 'uRot', 'uEye', 'uFace', 'uBall', 'uEyeCol', 'uBg', 'uFrost', 'uGloss', 'uGlow', 'uGrain', 'uLight', 'uDpr', 'uTime'];
+let shared = null, users = 0;
+function sharedGL() {
+  if (shared && !shared.gl.isContextLost()) return shared;
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+  if (!gl) return null;
+  const hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+  const vs = compile(gl, gl.VERTEX_SHADER, VERT), fs = compile(gl, gl.FRAGMENT_SHADER, 'precision ' + (hp && hp.precision > 0 ? 'highp' : 'mediump') + ' float;\n' + FRAG);
+  if (!vs || !fs) return null;
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.bindAttribLocation(prog, 0, 'aPos'); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const uni = {}; UNI.forEach(n => { uni[n] = gl.getUniformLocation(prog, n); });
+  canvas.addEventListener('webglcontextlost', () => { if (shared && shared.canvas === canvas) shared = null; });
+  shared = { canvas, gl, uni };
+  return shared;
+}
 function rotX(v, a) { const c = Math.cos(a), s = Math.sin(a); return [v[0], c * v[1] - s * v[2], s * v[1] + c * v[2]]; }
 function rotY(v, a) { const c = Math.cos(a), s = Math.sin(a); return [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]]; }
 const DEG = Math.PI / 180;
@@ -267,31 +291,14 @@ const FIT = 0.709;
 export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, frost = 5, reach = 10, lean = 10, blink = 10, float = 12, className = '', style }) {
   const hostRef = useRef(null);
   const canvasRef = useRef(null);
-  const [gen, setGen] = useState(0);   // CAMPUSLY: +1 when the WebGL context is lost -> new canvas
   const propsRef = useRef(null);
   propsRef.current = { spriteColor, scale, frost, reach, lean, blink, float };
 
   useEffect(() => {
     const host = hostRef.current, canvas = canvasRef.current;
-    const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
-    if (!gl) return undefined;
-    // CAMPUSLY: if the browser drops this WebGL context (too many open), start again on a fresh canvas
-    const onLost = e => { e.preventDefault(); setGen(g => g + 1); };
-    canvas.addEventListener('webglcontextlost', onLost);
-    const hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
-    const prelude = 'precision ' + (hp && hp.precision > 0 ? 'highp' : 'mediump') + ' float;\n';
-    const vs = compile(gl, gl.VERTEX_SHADER, VERT), fs = compile(gl, gl.FRAGMENT_SHADER, prelude + FRAG);
-    if (!vs || !fs) return undefined;
-    const prog = gl.createProgram();
-    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.bindAttribLocation(prog, 0, 'aPos'); gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return undefined;
-    gl.useProgram(prog);
-    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const uni = {};
-    ['uCenter', 'uRadius', 'uSeamN', 'uSeamD', 'uRi', 'uLip', 'uBallC', 'uBallR', 'uRot', 'uEye', 'uFace', 'uBall', 'uEyeCol', 'uBg', 'uFrost', 'uGloss', 'uGlow', 'uGrain', 'uLight', 'uDpr', 'uTime']
-      .forEach(n => { uni[n] = gl.getUniformLocation(prog, n); });
+    if (!sharedGL()) return undefined;
+    users++;
+    const ctx = canvas.getContext('2d');
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
     let cssW = 1, cssH = 1;
@@ -299,7 +306,6 @@ export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, fro
       cssW = Math.max(1, host.clientWidth); cssH = Math.max(1, host.clientHeight);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
-      gl.viewport(0, 0, canvas.width, canvas.height);
     };
     const ro = new ResizeObserver(fit); ro.observe(host); fit();
 
@@ -352,7 +358,11 @@ export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, fro
       open = Math.min(o, 1 - squint * 0.8);
 
       // draw (device px)
-      const W = canvas.width, H = canvas.height, s = W / cssW;
+      const sh = sharedGL(); if (!sh) return;
+      const { gl, uni } = sh, W = canvas.width, H = canvas.height, s = W / cssW;
+      if (sh.canvas.width < W) sh.canvas.width = W;
+      if (sh.canvas.height < H) sh.canvas.height = H;
+      gl.viewport(0, 0, W, H);
       const R = radius * s, CX = cx * s, CY = cy * s;
       const cp = Math.cos(pitch), fx = Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = Math.cos(yaw) * cp;
       const rl = Math.hypot(fz, fx) || 1, rx = fz / rl, rz = -fx / rl;
@@ -381,20 +391,22 @@ export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, fro
       gl.uniform1f(uni.uGloss, a.gloss / 100); gl.uniform1f(uni.uGlow, a.glow / 100); gl.uniform1f(uni.uGrain, 0);
       gl.uniform2f(uni.uLight, Math.cos(a.lightAngle * DEG), Math.sin(a.lightAngle * DEG));
       gl.uniform1f(uni.uDpr, s); gl.uniform1f(uni.uTime, clock % 100);
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, H);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      ctx.clearRect(0, 0, W, H); ctx.drawImage(sh.canvas, 0, sh.canvas.height - H, W, H, 0, 0, W, H);
     };
     raf = requestAnimationFrame(frame);
     return () => {
-      canvas.removeEventListener('webglcontextlost', onLost);
       cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerdown', onDown); window.removeEventListener('pointerup', onUp);
-      gl.deleteBuffer(buf); gl.deleteProgram(prog); gl.getExtension('WEBGL_lose_context')?.loseContext();
+      users--;
+      setTimeout(() => { if (!users && shared) { const old = shared; shared = null; old.gl.getExtension('WEBGL_lose_context')?.loseContext(); } }, 1500);   // nobody needs it: free the slot
     };
-  }, [gen]);
+  }, []);
 
   return (
     <div ref={hostRef} className={className} style={{ position: 'relative', width: '100%', height: '100%', ...style }} aria-hidden="true">
-      <canvas key={gen} ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+      <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
     </div>
   );
 }

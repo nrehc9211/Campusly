@@ -9,10 +9,11 @@ import util.TextUtil;
  *   PersonalActivity – added by the student, can repeat weekly, PUBLIC or BUSY.
  *   TeamActivity     – added automatically when a team is confirmed.
  *   DeadlineEntry    – made on the fly from Spectrum assignments, never saved.
+ *   GoogleActivity   – copied from the student's Google Calendar.
  *   ClassEntry       – made on the fly from the weekly class timetable (classes.txt), never saved.
  * The subclasses override getType(), canEdit(), isSaved(), getTitleFor() and copyForDate().
  *
- * calendar.txt: id|ownerId|PERSONAL/TEAM|title|date|start|end|PUBLIC/BUSY|teamId|NONE/WEEKLY|repeatUntil
+ * calendar.txt: id|ownerId|PERSONAL/TEAM/GOOGLE|title|date|start|end|PUBLIC/BUSY|teamId|NONE/WEEKLY|repeatUntil
  */
 public abstract class CalendarEntry {
     protected String id;
@@ -84,6 +85,11 @@ public abstract class CalendarEntry {
     public int getStartMinutes() { return minutes(start); }
     public int getEndMinutes() { return minutes(end); }
 
+    /** All-day events are stored as 00:00-23:59 and never count as an overlap. */
+    public boolean isAllDay() {
+        return start.equals("00:00") && end.equals("23:59");
+    }
+
     public String toFileLine() {
         return TextUtil.join(id, ownerId, getType(), title, date, start, end, visibility, teamId, repeat, repeatUntil);
     }
@@ -92,7 +98,7 @@ public abstract class CalendarEntry {
         return new JsonBuilder().put("id", id).put("type", getType()).put("title", getTitleFor(viewer.getId()))
             .put("date", date).put("start", start).put("end", end).put("visibility", visibility)
             .put("teamId", teamId).put("repeat", repeat).put("repeatUntil", repeatUntil)
-            .put("canEdit", canEdit(viewer)).put("overlap", overlapNote).toString();
+            .put("canEdit", canEdit(viewer)).put("allDay", isAllDay()).put("overlap", overlapNote).toString();
     }
 
     /** Remembers what this (shown) entry overlaps with; the Calendar draws a small "!" for it. */

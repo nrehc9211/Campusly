@@ -55,7 +55,7 @@ public class StudyPlanner {
             + (classText.isEmpty() ? "" : "The student has these weekly classes; do not plan study at those times:\n" + classText);
 
         try {
-            String reply = ai.ask(prompt);
+            String reply = ai.ask(prompt, s.getId());
             AILogger.log(s.getId(), "STUDY_PLANNER", reply);
             return new AIResult(reply, true, null);
         } catch (AIServiceException e) {

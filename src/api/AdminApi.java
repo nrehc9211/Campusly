@@ -54,6 +54,8 @@ public class AdminApi extends ApiHandler {
             }
             case "deleteuser": {
                 hub.users.deleteUser(a, r.get("id"));
+                hub.google.disconnect(r.get("id").trim().toUpperCase());
+                hub.apiKeys.remove(r.get("id").trim().toUpperCase());   // the ID may be used again later
                 return ok();
             }
             case "unlock": {

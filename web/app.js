@@ -15,7 +15,8 @@ const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 let ME = null;            // the logged-in user (from Java)
-let AI_ON = false;        // is an AI key set in config.txt?
+let AI_ON = false;        // can this user use the AI (own key or config.txt)?
+let AI_LAST4 = '';        // last 4 characters of the user's own key (Java never sends the rest)
 let pageSearch = null;    // function the top search box calls on the current page
 
 async function api(path, data) {
@@ -147,21 +148,24 @@ const adminNav = [
 async function loadMe() {
   const j = await api('auth/me');
   ME = j.loggedIn ? j.user : null;
-  AI_ON = !!j.aiConfigured;
+  AI_ON = !!j.aiConfigured; AI_LAST4 = j.aiKeyLast4 || '';
 }
 
 async function route() {
   const hash = location.hash.replace(/^#\/?/, '') || '';
   const parts = hash.split('/');
   $$('.panel, .panel-back, .backdrop, .user-menu').forEach(x => x.remove());   // close overlays when the page changes
+  dropPlanets();
   Galaxy.detach(); Galaxy.setMode('ambient'); Galaxy.setPov('3rd'); setSector(null);
   if (ME === null) { try { await loadMe(); } catch (e) { /* server down: shown by api() */ } }
   const publicPages = { '': pageWelcome, welcome: pageWelcome, login: pageLogin, signup: pageSignup };
   if (!ME) {
+    dropHubDisc(); dropFab();
     (publicPages[parts[0]] || pageLogin)(parts[1]);
     return;
   }
   unmountReact();   // leaving the public React pages
+  ensureHubDisc(); // the same galaxy as the hub, on every logged-in page
   ensureAppBg();    // Welcome-style starfield behind every logged-in page
   if (publicPages[parts[0]] !== undefined) { location.hash = ME.role === 'ADMIN' ? '#/admin/overview' : '#/dashboard'; return; }
   pageSearch = null;
@@ -184,7 +188,34 @@ async function route() {
   setSector(navKey); shell(navKey);
   try { await fn(); } catch (e) { $('#main').innerHTML = errorHtml(e); }
 }
-window.addEventListener('hashchange', route);
+/* ---------- page changes: fade out, change the page, fade in ---------- */
+let navSeq = 0, lastPart = null;
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Plays one fade and always ends (a hidden tab must never leave the page invisible). */
+function fade(els, frames, ms) {
+  if (REDUCED) return Promise.resolve();
+  const anims = els.filter(Boolean).map(el => el.animate(frames, { duration: ms, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' }));
+  return new Promise(done => setTimeout(() => done(() => anims.forEach(a => a.cancel())), ms));
+}
+async function navigate() {
+  const part = location.hash.replace(/^#\/?/, '').split('/')[0] || 'welcome', from = lastPart, seq = ++navSeq;
+  lastPart = part;
+  if (part === 'welcome' && from === 'welcome') { route(); return; }   // sections of the Welcome page scroll instead
+  const pub = !$('#main'), hub = from === 'dashboard' && !pub;
+  const undo = await fade(pub ? [$('#app')] : [$('#main'), hub ? $('#sky') : null],
+    pub ? [{ opacity: 1 }, { opacity: 0 }] : hub ? [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.14)' }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-14px)' }], hub ? 380 : 240);
+  if (seq !== navSeq) { if (undo) undo(); return; }
+  scrollTo(0, 0);
+  const work = route();                                   // builds the new page
+  await Promise.race([work, new Promise(r => setTimeout(r, 900))]);   // slow data: show the page anyway
+  if (undo) undo();
+  if (seq !== navSeq) return;
+  const m = $('#main');
+  const undo2 = await fade(m ? [m, part === 'dashboard' ? $('#sky') : null] : [$('#app')],
+    m ? [{ opacity: 0, transform: part === 'dashboard' ? 'scale(.95)' : 'translateY(22px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }], 420);
+  if (undo2) undo2();
+}
+window.addEventListener('hashchange', navigate);
 
 /* ================= shell (top bar + tether rail) ================= */
 let POV = '3rd';   // hub camera: '3rd' overview or '1st' person hand
@@ -203,6 +234,7 @@ function shell(active) {
   <header class="topbar">
     <a class="brand" href="${admin ? '#/admin/overview' : '#/dashboard'}"><span class="dot"></span><b>campusly</b><span class="sector">// ${esc(SECTOR.label)}</span></a>
     <div class="grow"></div>
+    <button class="key-btn" id="key-btn"></button>
     ${hub ? `<div class="pov" role="group" aria-label="Camera">
         <button data-pov="3rd" class="${POV === '3rd' ? 'on' : ''}">${icon('eye')}<span>3rd-person overview</span></button>
         <button data-pov="1st" class="${POV === '1st' ? 'on first' : ''}">${icon('hand')}<span>1st-person POV hand</span></button></div>`
@@ -211,13 +243,56 @@ function shell(active) {
   </header>
   <main class="main ${hub ? 'hub-main' : ''}" id="main"><div class="empty">LOADING…</div></main>
   <nav class="dock hub-ui-dock" id="dock" aria-label="Portals">${dockHtml(active, admin)}</nav>
-  ${admin || hub || active === 'assistant' ? '' : `<button class="fab" id="fab">${icon('spark').replace('<svg', '<svg width="16" height="16"')}Ask the Oracle</button>`}`;
+`;
+  drawKeyBtn(); $('#key-btn').onclick = keyForm;
+  if (admin || active === 'assistant') dropFab(); else ensureFab();
   $('#user-btn').onclick = userMenu;
   const s = $('#top-search');
   if (s) s.addEventListener('keydown', e => { if (e.key === 'Enter') { if (pageSearch) pageSearch(s.value); else toast('This page has no search.'); } });
-  if ($('#fab')) $('#fab').onclick = toggleChatPopup;
   $$('.pov button').forEach(b => b.onclick = () => { POV = b.dataset.pov; Galaxy.setPov(POV); $$('.pov button').forEach(x => x.classList.toggle('on', x === b)); $$('.pov button').forEach(x => x.classList.toggle('first', x === b && POV === '1st')); renderHud(); });
 }
+/* ---------- AI key (each user enters their own; Java saves and uses it) ---------- */
+function drawKeyBtn() {
+  const b = $('#key-btn'); if (!b) return;
+  b.classList.toggle('on', AI_ON);
+  b.innerHTML = `<i></i><span>${AI_LAST4 ? 'AI key ••••' + esc(AI_LAST4) : AI_ON ? 'AI connected' : 'Enter API key'}</span>`;
+  b.title = AI_LAST4 ? 'Change or remove your ILMU API key' : 'Enter your ILMU API key to use the AI';
+}
+function keyForm() {
+  modal(`<h2>Connect your AI</h2><p class="muted">Paste your own ILMU API key to use every AI feature. You can create one at <a href="https://console.ilmu.ai" target="_blank" rel="noopener">console.ilmu.ai</a>.</p>
+    <dl class="key-info"><dt>Base URL</dt><dd>https://api.ilmu.ai/v1</dd><dt>Model</dt><dd>GLM 5.3 (ilmu-glm-5.3-flash)</dd>${AI_LAST4 ? `<dt>Saved key</dt><dd>••••${esc(AI_LAST4)}</dd>` : ''}</dl>
+    <form id="keyf"><div class="field"><label for="keyi">API key</label><input id="keyi" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…"></div><div id="merr"></div>
+    <p class="small muted">The key is sent only to the Java server on this computer, saved in user_keys.txt and used to contact ILMU. It is never shown again.</p>
+    <div class="actions">${AI_LAST4 ? '<button type="button" class="btn danger" id="keyrm">Remove key</button>' : ''}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="keyok">Test and save</button></div></form>`, (m, close) => {
+    $('#keyi', m).focus();
+    const done = msg => { close(); drawKeyBtn(); toast(msg); if (/^#\/(assistant|dashboard)/.test(location.hash)) route(); };
+    $('#keyf', m).onsubmit = async e => {
+      e.preventDefault(); const ok = $('#keyok', m); ok.disabled = true; ok.textContent = 'Testing…';
+      try { const r = await api('auth/savekey', formObj(e.target)); AI_ON = true; AI_LAST4 = r.last4; done(r.warning ? 'Key saved, but it could not be tested: ' + r.warning : 'AI connected.'); }
+      catch (err) { showError(err, $('#merr', m)); ok.disabled = false; ok.textContent = 'Test and save'; }
+    };
+    if ($('#keyrm', m)) $('#keyrm', m).onclick = async () => { try { const r = await api('auth/removekey', {}); AI_ON = r.aiConfigured; AI_LAST4 = ''; done('API key removed.'); } catch (err) { showError(err, $('#merr', m)); } };
+  });
+}
+
+/* ---------- the little planet at the bottom right (opens the AI chat; kept while pages change) ---------- */
+let FAB = null;
+let PAGE_SPRITES = [];   // planets of the page on screen
+/** Draws living planets into the elements (data-color = colour). They are removed when the page changes. */
+async function addPlanets(els) {
+  let mod; try { mod = await import('./dist/hub-disc.js?t=' + RX_TS); } catch (e) { return; }   // the CSS planet stays
+  els.forEach(el => { if (el.isConnected) PAGE_SPRITES.push(mod.mountPlanet(el, el.dataset.color)); });
+}
+function dropPlanets() { PAGE_SPRITES.forEach(s => s.unmount()); PAGE_SPRITES = []; }
+async function ensureFab() {
+  if (FAB) return;
+  const b = document.createElement('button'); b.className = 'fab'; b.id = 'fab'; b.title = 'Ask Campus AI'; b.setAttribute('aria-label', 'Ask Campus AI');
+  b.innerHTML = '<span class="fab-planet"></span>'; b.onclick = toggleChatPopup; $('#fab-root').appendChild(b);
+  const me = FAB = { el: b, sprite: null };
+  try { const mod = await import('./dist/hub-disc.js?t=' + RX_TS); if (FAB === me) me.sprite = mod.mountPlanet($('.fab-planet', b)); } catch (e) { /* the CSS planet stays */ }
+}
+function dropFab() { if (!FAB) return; if (FAB.sprite) FAB.sprite.unmount(); FAB.el.remove(); FAB = null; }
+
 function userMenu() {
   const old = $('.user-menu'); if (old) { old.remove(); return; }
   const m = document.createElement('div'); m.className = 'user-menu';
@@ -264,6 +339,17 @@ async function ensureAppBg() {
   APP_BG = RX_MOD.mountBackground($('#app-bg'));
 }
 function dropAppBg() { if (APP_BG && APP_BG !== 'loading') APP_BG.unmount(); APP_BG = null; }
+/* The Welcome page's galaxy behind the hub portals (dist/hub-disc.js). Without WebGL, galaxy.js draws its own spiral. */
+let DISC = null;
+async function ensureHubDisc() {
+  if (DISC || !document.createElement('canvas').getContext('webgl')) return;
+  DISC = 'loading';
+  let mod;
+  try { mod = await import('./dist/hub-disc.js?t=' + RX_TS); } catch (e) { DISC = null; return; }
+  if (DISC !== 'loading') return;   // left the hub while loading
+  DISC = mod.mountDisc($('#hub-disc')); document.body.classList.add('hub-disc-on');
+}
+function dropHubDisc() { if (DISC && DISC !== 'loading') DISC.unmount(); DISC = null; document.body.classList.remove('hub-disc-on'); }
 function unmountReact() {
   if (RX) { RX.unmount(); RX = null; }
   document.body.classList.remove('space');
@@ -284,15 +370,11 @@ function renderHud() {
   const box = $('#hud'); if (!box) return;
   const a = Galaxy.byId(Galaxy.activeId());
   if (!a) { box.innerHTML = ''; return; }
-  const locked = Galaxy.state.selectedId === a.id;
-  box.innerHTML = `<div class="hud hub-ui" style="--c:${a.accent}">
-    <div class="code"><span>${esc(a.code)}</span>${locked ? `<button class="x" id="hud-x" title="Release tether" aria-label="Release tether">${icon('x')}</button>` : ''}</div>
+  box.innerHTML = `<div class="hud" style="--c:${a.accent}">
+    <div class="code"><span>${esc(a.code)}</span></div>
     <h2>${esc(a.name)}</h2><div class="feat">${esc(a.feature)}</div>
     <p>${esc(a.summary)}</p>
-    <div class="tele">${icon('radio')}${esc(a.telemetry)}</div>
-    <button class="go" id="hud-go">${icon('spark')}${locked ? 'Tether locked // enter portal' : 'Lock tether &amp; connect'}${icon('up')}</button></div>`;
-  $('#hud-go').onclick = () => { if (locked) Galaxy.enter(a.id); else Galaxy.select(a.id); };
-  if ($('#hud-x')) $('#hud-x').onclick = () => Galaxy.select(null);
+    <div class="tele">${icon('radio')}${esc(a.telemetry)}</div></div>`;
 }
 Galaxy.onChange(renderHud);
 Galaxy.onEnter(d => { location.hash = d.route; });
@@ -300,16 +382,12 @@ Galaxy.onEnter(d => { location.hash = d.route; });
 function setTelemetry(id, text) { const d = Galaxy.byId(id); if (d) d.telemetry = text; }
 async function pageDashboard() {
   const m = main();
-  m.innerHTML = `<div class="hub-hero">
-      <div class="eyebrow">${icon('compass')}${POV === '3rd' ? 'Galactic hub // hover or select any celestial portal' : '1st-person neural link // aim fingertip at a universe'}</div>
-      ${POV === '3rd' ? '<h1>Big campus.<br><span>Closer connections.</span></h1>' : '<h1 class="tac">Reach out &amp; lock a portal.</h1>'}
-      <div class="hello">Welcome back, ${esc(ME.displayName)} · click a portal to lock · click again to enter</div></div>
-    <div id="hud"></div><div class="brief hub-ui" id="brief"><h4>Mission brief</h4><div class="ln">SCANNING CAMPUS…</div></div>`;
-  Galaxy.attach(m); Galaxy.setMode('hub'); Galaxy.setPov(POV);
-  // the dock doubles as a remote control: hover = aim the tether, click = lock, click again = enter
+  m.innerHTML = `<div class="hub-hero"></div>
+    <div id="hud"></div><div class="brief hub-ui" id="brief"><h4>Reminders</h4><div class="ln">SCANNING CAMPUS…</div></div>`;
+  Galaxy.attach(m); Galaxy.setMode('hub'); Galaxy.setPov(POV); pageDashboardHero(); ensureHubDisc();
+  // the dock doubles as a remote control: hover = aim the tether, click = open the page
   $$('#dock a.item').forEach(a => {
     a.onmouseenter = () => Galaxy.hover(a.dataset.id); a.onmouseleave = () => Galaxy.hover(null);
-    a.onclick = e => { e.preventDefault(); if (Galaxy.state.selectedId === a.dataset.id) Galaxy.enter(a.dataset.id); else Galaxy.select(a.dataset.id); };
   });
   // POV buttons re-draw the hero text
   $$('.pov button').forEach(b => b.addEventListener('click', pageDashboardHero));
@@ -326,10 +404,13 @@ async function pageDashboard() {
     const next = d.deadlines.filter(a => !a.done)[0];
     setTelemetry('calendar', next ? `NEXT DUE: ${next.courseCode} • ${next.daysLeft < 0 ? 'OVERDUE' : next.daysLeft === 0 ? 'TODAY' : 'IN ' + next.daysLeft + 'D'}` : 'NO DEADLINES IN 7 DAYS');
     if (!ME.profileComplete) lines.push(`<div class="ln alert"><b>!</b><span>PROFILE ${ME.profilePercent}% – <a href="#/profile">COMPLETE IT</a> TO HOST OR JOIN A TEAM</span></div>`);
+    d.lowAttendance.forEach(c => lines.push(`<div class="ln low"><b>ATT</b><span><a href="#/spectrum">${esc(c.code)} attendance ${c.percent}%</a> · below 80%</span></div>`));
+    Galaxy.setAlert('semester', d.lowAttendance.length);   // one red meteor per course below 80%
     d.deadlines.slice(0, 3).forEach(a => lines.push(`<div class="ln" style="--k:#6366F1"><b>DUE</b><span><a href="#/spectrum">${esc(a.courseCode)} ${esc(a.title)}</a> · ${a.daysLeft < 0 ? 'overdue' : a.daysLeft === 0 ? 'today' : a.daysLeft + 'd left'}</span></div>`));
     if (d.reminder) lines.push(`<div class="ln alert"><b>CLS</b><span><a href="#/spectrum">${esc(classReminderText(d.reminder))}</a></span></div>`);
     if (d.pendingRequests) lines.push(`<div class="ln" style="--k:#00F0FF"><b>REQ</b><span><a href="#/teams">${d.pendingRequests} join request${d.pendingRequests === 1 ? '' : 's'} waiting</a></span></div>`);
     d.events.slice(0, 2).forEach(ev => lines.push(`<div class="ln" style="--k:#FFB800"><b>EVT</b><span>${esc(ev.name)} · ${fmtDate(ev.date)}</span></div>`));
+    d.latest.slice(0, 2).forEach(p => lines.push(`<div class="ln" style="--k:#E0AAFF"><b>NEW</b><span>${esc(p.title)}</span></div>`));
   } else { setTelemetry('teammates', 'SIGNAL LOST'); lines.push(`<div class="ln alert"><b>!</b><span>${esc(dash.reason.message)}</span></div>`); }
   if (lost.status === 'fulfilled') {
     const f = lost.value.posts.filter(p => p.type === 'FOUND').length, l = lost.value.posts.filter(p => p.type === 'LOST').length;
@@ -339,14 +420,15 @@ async function pageDashboard() {
     const cs = spec.value.courses, ks = spec.value.classes;
     setTelemetry('semester', `${cs.length} COURSES IN ORBIT • ${ks.length ? ks.length + ' WEEKLY CLASSES' : 'ADD YOUR TIMETABLE'}`);
   } else setTelemetry('semester', 'SIGNAL LOST');
-  $('#brief').innerHTML = `<h4>Mission brief</h4>${lines.join('') || '<div class="ln">ALL SYSTEMS NOMINAL. NOTHING DUE.</div>'}`;
+  $('#brief').innerHTML = `<h4>Reminders <em>${lines.length}</em></h4>${lines.join('') || '<div class="ln">ALL SYSTEMS NOMINAL. NOTHING DUE.</div>'}`;
+  $('#brief h4').onclick = () => $('#brief').classList.toggle('open');   // small screens: tap to open
   renderHud();
 }
 function pageDashboardHero() {
   const h = $('.hub-hero'); if (!h) return;
   h.innerHTML = `<div class="eyebrow">${icon('compass')}${POV === '3rd' ? 'Galactic hub // hover or select any celestial portal' : '1st-person neural link // aim fingertip at a universe'}</div>
-    ${POV === '3rd' ? '<h1>Big campus.<br><span>Closer connections.</span></h1>' : '<h1 class="tac">Reach out &amp; lock a portal.</h1>'}
-    <div class="hello">Welcome back, ${esc(ME.displayName)} · click a portal to lock · click again to enter</div>`;
+    ${POV === '3rd' ? '<h1>Big campus.<br><span>Closer connections.</span></h1>' : '<h1 class="tac">Reach out &amp; touch a portal.</h1>'}
+    <div class="hello">Welcome back, ${esc(ME.displayName)} · hover to preview · click to enter</div>`;
 }
 
 /* ================= teammate finder ================= */
@@ -354,18 +436,16 @@ async function pageTeams() {
   main().innerHTML = `${head('', 'Find the people. Build the possibility.', 'Join a competition team or bring your own idea to life.', `<a class="btn primary" href="#/teams/host">+ Host a team</a>`)}
   <div class="card soft row between"><div><h3>Your skills could be someone’s missing piece.</h3><p class="muted">Java ranks the open teams for you; the AI explains why.</p></div><button class="btn primary" id="fit-btn">Find my fit →</button></div>
   <div id="fit-out"></div>
-  <div class="grid main-side" style="margin-top:20px"><div>
-    <div class="row" style="margin-bottom:14px"><div class="field" style="margin:0;flex:1"><input id="q" placeholder="Search competitions or skills…"></div>
-      <div class="field" style="margin:0"><select id="cat"><option>All</option></select></div><button class="btn" id="go">Search</button></div>
-    <div id="list" class="grid two"></div></div>
-    <div class="card"><h3>My requests</h3><div id="reqs"></div></div></div>`;
+  <div class="team-bar"><div class="field"><input id="q" placeholder="Search competitions or skills…" aria-label="Search teams"></div><div class="field"><select id="cat" aria-label="Category"><option>All</option></select></div><button class="btn" id="go">Search</button><div id="reqs" class="team-reqs"></div></div>
+  <div id="list" class="team-sky"></div>`;
+  main().classList.add('wide');
   const cats = await api('teams/categories');
   $('#cat').innerHTML = '<option>All</option>' + cats.categories.map(c => `<option>${esc(c)}</option>`).join('');
   const load = async () => {
     try {
       const j = await api(`teams/list?q=${encodeURIComponent($('#q').value)}&category=${encodeURIComponent($('#cat').value)}`);
-      $('#list').innerHTML = j.teams.map(teamCard).join('') || '<div class="empty card">No teams match your search.</div>';
-      $('#reqs').innerHTML = j.myRequests.map(r => `<div class="row between" style="margin-top:10px"><a href="#/team/${r.teamId}">${esc(r.teamTitle)}</a>${badge(r.status)}</div>`).join('') || '<p class="muted small">You have not asked to join a team yet.</p>';
+      drawTeams(j.teams);
+      $('#reqs').innerHTML = j.myRequests.length ? '<span class="muted small">My requests</span>' + j.myRequests.map(r => `<a class="team-req" href="#/team/${r.teamId}">${esc(r.teamTitle)} ${badge(r.status)}</a>`).join('') : '';
     } catch (e) { showError(e, $('#list')); }
   };
   $('#go').onclick = load; $('#q').onkeydown = e => { if (e.key === 'Enter') load(); };
@@ -383,11 +463,22 @@ async function pageTeams() {
   };
   load();
 }
-function teamCard(t) {
-  return `<div class="card item-card"><div class="row between"><span class="eyebrow" style="margin:0">${esc(t.category)}</span>${badge(t.status)}</div>
-    <h3>${esc(t.title)}</h3><div style="color:var(--purple);font-weight:600">${esc(t.event ? t.event.name : '')}${t.event ? ` · ${fmtDate(t.event.date)}` : ''}</div>
-    <p class="muted small">${esc(t.description.slice(0, 120))}${t.description.length > 120 ? '…' : ''}</p><div>${tags(t.skills)}</div>
-    <div class="row between"><span class="small muted">${t.openSpots} spot${t.openSpots === 1 ? '' : 's'} · ${esc(t.availability)}</span><a href="#/team/${t.id}">View team →</a></div></div>`;
+const TEAM_COLORS = { Hackathon: '#FF5A1F', Business: '#F59E0B', Design: '#EC4899', Engineering: '#14B8A6', Other: '#6D5EF5' };
+/** Every team is a planet that drifts in the galaxy: its name floats below, hover shows a summary, click opens the team. */
+function drawTeams(teams) {
+  const box = $('#list'), rows = teams.length <= 4 ? 1 : teams.length <= 10 ? 2 : Math.ceil(teams.length / 5), cols = Math.ceil(teams.length / rows);
+  dropPlanets();
+  if (!teams.length) { box.style.height = ''; box.innerHTML = '<div class="empty card">No teams match your search.</div>'; return; }
+  box.style.setProperty('--h', rows === 1 ? '470px' : rows * 285 + 'px');
+  box.innerHTML = teams.map((t, i) => {
+    const r = Math.floor(i / cols), inRow = Math.min(cols, teams.length - r * cols), c = i % cols, seed = (t.id.charCodeAt(t.id.length - 1) * 37 + i * 53) % 100 / 100;
+    const x = (c + .5) / inRow * 100 + (inRow > 1 ? (r % 2 ? 1 : -1) * 18 / inRow : 0) + (seed - .5) * 14 / inRow, y = (r + .5) / rows * 100 + ((i % 2 ? 1 : -1) * 4 + (seed - .5) * 4) / (rows === 1 ? .6 : 1);
+    const color = TEAM_COLORS[t.category] || TEAM_COLORS.Other, desc = t.description.length > 110 ? t.description.slice(0, 110) + '…' : t.description;
+    return `<a class="team-planet ${y < 34 ? 'below' : ''} ${x < 22 ? 'right' : x > 78 ? 'left' : ''}" href="#/team/${t.id}" style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--c:${color};--s:${Math.round(112 + seed * 34)}px;--d:${(7 + seed * 5).toFixed(1)}s;--o:-${(seed * 9).toFixed(1)}s">
+      <span class="tp-float"><span class="tp-orb planet" data-color="${color}"></span><span class="tp-title"><b>${esc(t.title)}</b><small>${esc(t.category)} · ${t.openSpots} spot${t.openSpots === 1 ? '' : 's'}</small></span></span>
+      <span class="tp-card"><span class="row between"><em>${esc(t.category)}</em>${badge(t.status)}</span><strong>${esc(t.title)}</strong>${t.event ? `<i>${esc(t.event.name)} · ${fmtDate(t.event.date)}</i>` : ''}<span class="muted">${esc(desc)}</span><span>${tags(t.skills)}</span><span class="muted">${t.openSpots} spot${t.openSpots === 1 ? '' : 's'} left · ${esc(t.availability)}</span><u>Click for full details →</u></span></a>`;
+  }).join('');
+  addPlanets($$('.tp-orb', box));
 }
 
 async function pageHostTeam() {
@@ -732,27 +823,18 @@ function classReminderText(c) {
   const started = min >= toMin(c.start);
   return `${c.code} ${c.typeLabel}${where} ${started ? `is on now (until ${c.end})` : `starts at ${c.start}`} – remember to sign your attendance.`;
 }
-function timetableHtml(classes) {
-  const H0 = 7, H1 = 23, PX = 44;
-  const cols = DAY_KEYS.map((d, i) => `<div class="col" style="height:${(H1 - H0) * PX}px">${Array.from({ length: H1 - H0 }, (_, h) => `<div class="line" style="top:${h * PX}px"></div>`).join('')}
-    ${classes.filter(c => c.dayIndex === i).map(c => { const s = toMin(c.start), e = toMin(c.end);
-      return `<div class="ev CLASS ${c.mode}" style="top:${(s / 60 - H0) * PX}px;height:${Math.max(22, (e - s) / 60 * PX)}px"><b>${esc(c.code)} ${esc(c.typeLabel)}</b><br>${c.start}–${c.end}<br><span class="where">${c.mode === 'ONLINE' ? 'Online' : esc(c.location)}</span></div>`; }).join('')}</div>`);
-  return `<div class="cal tt"><div class="head"></div>${DAYS.map(d => `<div class="head">${d}</div>`).join('')}
-    <div class="times" style="height:${(H1 - H0) * PX}px">${Array.from({ length: H1 - H0 + 1 }, (_, h) => `<div style="top:${h * PX}px">${String(H0 + h).padStart(2, '0')}:00</div>`).join('')}</div>${cols.join('')}</div>`;
-}
 async function pageSpectrum() {
   const j = await api('spectrum/all');
   const byCourse = code => j.classes.filter(c => c.code === code);
-  main().innerHTML = `${head('Your semester, in sync', 'Spectrum courses & deadlines', 'Your weekly class timetable and assignments in one place. Classes go into your Calendar automatically.', '<button class="btn" id="imp">Import from Spectrum</button><button class="btn primary" id="addk">Add class</button>')}
+  main().innerHTML = `${head('Your semester, in sync', 'Spectrum courses & deadlines', 'Your courses, attendance and deadlines in one place. Class times go into your Calendar automatically.', '<button class="btn" id="imp">Import from Spectrum</button><button class="btn primary" id="addk">Add class</button>')}
   ${j.reminder ? `<div class="class-reminder">${icon('bell')}<span>${esc(classReminderText(j.reminder))}</span></div>` : ''}
   <div id="err"></div>
-  <div class="section-title"><h2>My weekly timetable</h2><span class="muted small">${j.classes.length} class${j.classes.length === 1 ? '' : 'es'} a week · shown in <a href="#/calendar">Calendar</a></span></div>
-  ${j.classes.length ? timetableHtml(j.classes) : '<div class="card empty">No classes yet – press “Add class” and enter your timetable (course code, name, day, time, location, online/offline).</div>'}
   <div class="section-title"><h2>My courses</h2><span class="muted small">${j.courses.length} course${j.courses.length === 1 ? '' : 's'} this semester</span></div>
-  ${j.courses.length ? `<div class="grid three">${j.courses.map(c => `<div class="card course-card"><div class="eyebrow" style="margin:0">${esc(c.code)}</div><h3>${esc(c.name)}</h3>
+  ${j.courses.length ? `<div class="grid three">${j.courses.map(c => `<div class="card course-card ${c.lowAttendance ? 'low-att' : ''}"><div class="eyebrow" style="margin:0">${esc(c.code)}</div><h3>${esc(c.name)}</h3>
     <div class="sessions">${byCourse(c.code).map(k => `<div class="session"><span class="tag grey">${esc(k.typeLabel)}</span><span class="when">${k.day} ${k.start}–${k.end}</span>
       <span class="badge ${k.mode === 'ONLINE' ? 'OPEN' : 'FORMED'}">${k.mode === 'ONLINE' ? 'Online' : 'Offline'}</span>${k.mode === 'OFFLINE' ? `<span class="where small muted">${esc(k.location)}</span>` : ''}
       <button class="x" title="Delete this class" data-delk="${k.id}">×</button></div>`).join('') || '<p class="small muted">No class times yet.</p>'}</div>
+    <div class="att ${c.lowAttendance ? 'low' : ''}"><span>Attendance ${c.total ? `${c.attended}/${c.total} · ${c.percent}%${c.lowAttendance ? ' – below 80%' : ''}` : 'not entered (out of 13)'}</span><button class="link-btn" data-att="${esc(c.code)}">Update</button></div>
     <div class="row between" style="margin-top:12px"><button class="link-btn" data-addk="${esc(c.code)}">+ Add class time</button><button class="link-btn" style="color:var(--red)" data-delc="${esc(c.code)}">Delete course</button></div></div>`).join('')}</div>`
     : '<div class="card empty">No courses yet – add a class or import from Spectrum.</div>'}
   <div class="section-title"><h2>Deadlines</h2><div class="row"><a class="btn" href="#/planner">${icon('spark').replace('<svg', '<svg width="16" height="16"')}Plan my week (AI)</a><button class="btn primary" id="adda">Add assignment</button></div></div>
@@ -773,6 +855,11 @@ async function pageSpectrum() {
     $('#kmode', m).onchange = e => { $('#klocf', m).querySelector('label').textContent = e.target.value === 'ONLINE' ? 'Link or platform (optional)' : 'Location'; };
     $('#kf', m).onsubmit = async e => { e.preventDefault(); try { await api('spectrum/addclass', formObj(e.target)); close(); toast('Class added – it is in your Calendar too.'); route(); } catch (err) { showError(err, $('#merr', m)); } };
   });
+  $$('[data-att]').forEach(b => b.onclick = () => { const c = j.courses.find(x => x.code === b.dataset.att); modal(`<h2>${esc(c.code)} attendance</h2><form id="atf" novalidate><input type="hidden" name="code" value="${esc(c.code)}">
+      <div class="field"><label for="att-n">Classes attended (out of 13)</label><input id="att-n" name="attended" type="number" min="0" step="1" value="${c.attended}"></div><div id="merr"></div>
+      <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>`, (m, close) => {
+    $('#atf', m).onsubmit = async e => { e.preventDefault(); try { await api('spectrum/attendance', formObj(e.target)); close(); toast('Attendance saved.'); route(); } catch (err) { showError(err, $('#merr', m)); } };
+  }); });
   $('#addk').onclick = () => classForm('');
   $$('[data-addk]').forEach(b => b.onclick = () => classForm(b.dataset.addk));
   $$('[data-delk]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete this class?', 'It disappears from your timetable and Calendar.', 'Delete', true)) act('spectrum/deleteclass', { id: b.dataset.delk }, 'Class deleted.'); });
@@ -800,43 +887,120 @@ async function pagePlanner() {
 }
 
 /* ================= calendar ================= */
-let calWeek = null;
-async function pageCalendar(userId) {
-  if (!calWeek) calWeek = todayIso();
-  const j = await api(`calendar/week?week=${calWeek}${userId ? '&user=' + encodeURIComponent(userId) : ''}`);
-  calWeek = j.weekStart;
-  const H0 = 8, H1 = 23, PX = 600 / (H1 - H0);
-  const today = todayIso();
-  const dayCols = DAYS.map((d, i) => {
-    const date = addDays(j.weekStart, i);
-    const items = j.entries.filter(e => e.date === date && e.type !== 'DEADLINE');
+let calDate = null;       // the day the calendar is showing (its week / month / year is drawn)
+let calView = 'week';     // 'day' | 'week' | 'month' | 'year'
+let calSeq = 0;           // only the newest request may draw the page
+let calTimer = null;      // moves the "now" line
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const CAL_H = 24, CAL_PX = 44;   // 24 hours, 44 pixels each
+const isoDow = iso => (new Date(iso + 'T00:00:00').getDay() + 6) % 7;   // 0 = Monday
+const mondayOf = iso => addDays(iso, -isoDow(iso));
+const monthStart = iso => iso.slice(0, 8) + '01';
+function addMonths(iso, n) {   // keeps the day, or uses the last day of a shorter month
+  const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)) - 1 + n;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(Number(iso.slice(8)), last))).toISOString().slice(0, 10);
+}
+/** The 42 days of a month grid. sunday: true = weeks start on Sunday (mini month), false = Monday. */
+function monthCells(iso, sunday) {
+  const first = monthStart(iso), lead = sunday ? (isoDow(first) + 1) % 7 : isoDow(first);
+  return Array.from({ length: 42 }, (_, i) => addDays(first, i - lead));
+}
+function miniMonthHtml(iso, busy, today) {
+  return `<div class="mini-days">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => `<b>${d}</b>`).join('')}${monthCells(iso, true).map(d =>
+    `<button type="button" data-day="${d}" aria-label="${fmtDate(d)}" class="${d.slice(0, 7) === iso.slice(0, 7) ? '' : 'off'}${d === today ? ' today' : ''}${d === calDate ? ' sel' : ''}${busy.has(d) ? ' busy' : ''}">${Number(d.slice(8))}</button>`).join('')}</div>`;
+}
+function calTimeGrid(days, entries, own, today) {
+  const lines = Array.from({ length: CAL_H }, (_, h) => `<div class="line" style="top:${h * CAL_PX}px"></div>`).join('');
+  const cols = days.map(date => {
+    const items = entries.filter(e => e.date === date && e.type !== 'DEADLINE' && !e.allDay);
     const lanes = calLanes(items);   // overlapping entries sit side by side instead of on top of each other
-    return `<div class="col">${Array.from({ length: H1 - H0 }, (_, h) => `<div class="line" style="top:${h * PX}px"></div>`).join('')}
-      ${items.map((e, k) => { const s = toMin(e.start), en = toMin(e.end); const top = Math.max(0, (s / 60 - H0) * PX), hgt = Math.max(18, (en - s) / 60 * PX);
-        const w = 100 / lanes[k].of, side = `left:calc(${lanes[k].lane * w}% + 3px);right:auto;width:calc(${w}% - 6px)`;
-        return `<div class="ev ${e.type} ${j.own ? '' : 'other'}${e.overlap ? ' overlap' : ''}" style="top:${top}px;height:${hgt}px;${side}" data-id="${e.id}" data-date="${date}">${e.overlap ? '<i class="ov" aria-label="Overlap">!</i>' : ''}<b>${esc(e.title)}</b><br>${e.start}–${e.end}${e.repeat === 'WEEKLY' && j.own ? ' · weekly' : ''}${e.type === 'CLASS' && j.own ? ' · class' : ''}</div>`; }).join('')}</div>`;
+    return `<div class="col ${date === today ? 'today' : ''}">${lines}${items.map((e, k) => {
+      const s = toMin(e.start), en = toMin(e.end), w = 100 / lanes[k].of;
+      const side = `left:calc(${lanes[k].lane * w}% + 3px);right:auto;width:calc(${w}% - 6px)`;
+      return `<div class="ev ${e.type} ${own ? '' : 'other'}${e.overlap ? ' overlap' : ''}" style="top:${s / 60 * CAL_PX}px;height:${Math.max(18, (en - s) / 60 * CAL_PX)}px;${side}" data-id="${esc(e.id)}" data-date="${date}">${e.overlap ? '<i class="ov" aria-label="Overlap">!</i>' : ''}<b>${esc(e.title)}</b><br>${e.start}–${e.end}${e.repeat === 'WEEKLY' && own ? ' · weekly' : ''}${e.type === 'CLASS' && own ? ' · class' : ''}</div>`;
+    }).join('')}</div>`;
   });
-  // entries that overlap something this week (Java marks them); a pair A↔B is listed once
+  return `<div class="cal big" id="cal-grid" style="grid-template-columns:56px repeat(${days.length}, minmax(${days.length === 1 ? 0 : 84}px, 1fr))">
+    <div class="head">GMT+8</div>${days.map(d => `<div class="head ${d === today ? 'today' : ''}">${DAYS[isoDow(d)]}<b>${Number(d.slice(8))}</b></div>`).join('')}
+    <div class="allday small muted">All-day</div>${days.map(d => `<div class="allday ${d === today ? 'today' : ''}">${entries.filter(e => (e.type === 'DEADLINE' || e.allDay) && e.date === d).map(e => `<div class="dl ${e.type}">${esc(e.title)}</div>`).join('')}</div>`).join('')}
+    <div class="times">${Array.from({ length: CAL_H - 1 }, (_, h) => `<div style="top:${(h + 1) * CAL_PX}px">${String(h + 1).padStart(2, '0')}:00</div>`).join('')}</div>${cols.join('')}
+    ${days.includes(today) ? '<div class="now-line" id="now-line"><span></span></div>' : ''}</div>`;
+}
+function calMonthGrid(iso, entries, today) {
+  return `<div class="cal-month">${DAYS.map(d => `<div class="mh">${d}</div>`).join('')}${monthCells(iso, false).map(d => {
+    const items = entries.filter(e => e.date === d).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+    return `<button type="button" class="mc${d.slice(0, 7) === iso.slice(0, 7) ? '' : ' off'}${d === today ? ' today' : ''}" data-day="${d}" data-open="day"><b>${Number(d.slice(8))}</b>${items.slice(0, 3).map(e => `<span class="pill ${e.type}">${e.type === 'DEADLINE' || e.allDay ? '' : e.start + ' '}${esc(e.title)}</span>`).join('')}${items.length > 3 ? `<span class="more">+${items.length - 3} more</span>` : ''}</button>`;
+  }).join('')}</div>`;
+}
+function calYearGrid(iso, busy, today) {
+  const y = iso.slice(0, 4);
+  return `<div class="cal-year">${MONTHS.map((name, m) => { const first = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+    return `<div class="card"><button type="button" class="link-btn" data-day="${first}" data-open="month">${name}</button>${miniMonthHtml(first, busy, today)}</div>`; }).join('')}</div>`;
+}
+/** Puts the dashed red line at the current time (the calendar uses Malaysia time, GMT+8). */
+function moveNowLine() {
+  const line = $('#now-line'); if (!line) { clearInterval(calTimer); return; }
+  const hm = new Date(Date.now() + 8 * 3600000).toISOString().slice(11, 16);
+  line.style.top = ($('.times', $('#cal-grid')).offsetTop + toMin(hm) / 60 * CAL_PX) + 'px';
+  $('span', line).textContent = hm;
+}
+async function pageCalendar(userId) {
+  const seq = ++calSeq, today = todayIso();
+  if (!calDate) calDate = today;
+  const who = userId ? '&user=' + encodeURIComponent(userId) : '';
+  const range = (from, weeks) => api(`calendar/range?from=${from}&weeks=${weeks}${who}`);
+  const y = calDate.slice(0, 4), miniFrom = monthCells(calDate, true)[0];
+  const [view, mini, now] = await Promise.all([
+    calView === 'year' ? range(`${y}-01-01`, 54) : calView === 'month' ? range(monthStart(calDate), 6) : range(calDate, 1),
+    range(miniFrom, 7), range(today, 1)]);
+  if (seq !== calSeq || !location.hash.startsWith('#/calendar')) return;   // the user already moved on
+  const j = view, own = j.own;
+  const busy = new Set((calView === 'year' ? view : mini).entries.map(e => e.date)), miniBusy = new Set(mini.entries.map(e => e.date));
+  const days = calView === 'day' ? [calDate] : Array.from({ length: 7 }, (_, i) => addDays(mondayOf(calDate), i));
+  const label = calView === 'day' ? `${DAYS[isoDow(calDate)]}, ${fmtDate(calDate)}` : calView === 'week' ? `${fmtDate(days[0])} – ${fmtDate(days[6])}`
+    : calView === 'month' ? `${MONTHS[Number(calDate.slice(5, 7)) - 1]} ${y}` : y;
+  const todays = now.entries.filter(e => e.date === today).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  // entries that overlap something in the shown days (Java marks them); a pair A↔B is listed once
   const ovs = [];
-  j.entries.filter(e => e.overlap).forEach(e => { if (!ovs.some(o => o.date === e.date && e.overlap.includes(o.title + ' ' + o.start))) ovs.push(e); });
-  main().innerHTML = `${head(j.own ? 'Make room for what matters' : 'Availability', j.own ? 'My calendar' : `${j.ownerName}’s availability`, j.own ? 'Your classes, personal activities, team events and deadlines, together.' : '', j.own ? '<button class="btn" id="others">View someone’s availability</button><button class="btn primary" id="add">Add activity</button>' : '<a class="btn" href="#/calendar">← My calendar</a>')}
-  ${j.own ? '' : `<div class="info">You can only see when ${esc(j.ownerName)} is busy, not what they are doing (unless they made an activity public).</div>`}
-  ${j.own && ovs.length ? `<div class="overlap-box"><b><i class="ov">!</i> ${ovs.length} overlap${ovs.length === 1 ? '' : 's'} this week</b>${ovs.map(e => `<div>${DAYS[(new Date(e.date + 'T00:00:00').getDay() + 6) % 7]} ${fmtDate(e.date)} · <b>${esc(e.title)}</b> ${e.start}–${e.end} — ${esc(e.overlap.toLowerCase().startsWith('overlaps') ? e.overlap : 'Overlaps with ' + e.overlap)}</div>`).join('')}</div>` : ''}
-  <div class="row between" style="margin-bottom:12px"><div class="row"><button class="btn small" id="prev">‹</button><button class="btn small" id="this">This week</button><button class="btn small" id="next">›</button>
-    <b>${fmtDate(j.weekStart)} – ${fmtDate(addDays(j.weekStart, 6))}</b></div>
-    <div class="legend-cal"><span>Personal activity</span><span class="c">Class</span><span class="t">Team event</span>${j.own ? '<span class="d">Assignment deadline</span><span class="o">! Overlap</span>' : ''}</div></div>
-  <div class="cal"><div class="head">GMT+8</div>${DAYS.map((d, i) => `<div class="head ${addDays(j.weekStart, i) === today ? 'today' : ''}">${d}<b>${new Date(addDays(j.weekStart, i) + 'T00:00:00').getDate()}</b></div>`).join('')}
-    <div class="allday small muted">All-day</div>${DAYS.map((d, i) => `<div class="allday">${j.entries.filter(e => e.type === 'DEADLINE' && e.date === addDays(j.weekStart, i)).map(e => `<div class="dl">${esc(e.title)}</div>`).join('')}</div>`).join('')}
-    <div class="times">${Array.from({ length: H1 - H0 + 1 }, (_, h) => `<div style="top:${h * PX}px">${String(H0 + h).padStart(2, '0')}:00</div>`).join('')}</div>${dayCols.join('')}</div>`;
-  const go = w => { calWeek = w; pageCalendar(userId); };
-  $('#prev').onclick = () => go(addDays(j.weekStart, -7)); $('#next').onclick = () => go(addDays(j.weekStart, 7)); $('#this').onclick = () => go(todayIso());
-  if (!j.own) return;
-  $('#add').onclick = () => activityForm(null, addDays(j.weekStart, 0));
-  $('#others').onclick = othersPicker;
+  if (calView === 'day' || calView === 'week') j.entries.filter(e => e.overlap && days.includes(e.date)).forEach(e => { if (!ovs.some(o => o.date === e.date && e.overlap.includes(o.title + ' ' + o.start))) ovs.push(e); });
+  const oldScroll = $('#cal-grid') ? $('#cal-grid').scrollTop : null;
+  main().classList.add('wide');
+  main().innerHTML = `${head(own ? 'Make room for what matters' : 'Availability', own ? 'Calendar' : `${j.ownerName}’s availability`, own ? 'View your Campusly schedule together with your Google Calendar and Spectrum deadlines.' : '', own ? '<button class="btn" id="gcal">Google Calendar</button><button class="btn" id="ics">Import Spectrum (.ics)</button><button class="btn primary" id="add">Add activity</button>' : '<a class="btn" href="#/calendar">← My calendar</a>')}
+  ${own ? '' : `<div class="info">You can only see when ${esc(j.ownerName)} is busy, not what they are doing (unless they made an activity public).</div>`}
+  ${own && ovs.length ? `<div class="overlap-box"><b><i class="ov">!</i> ${ovs.length} overlap${ovs.length === 1 ? '' : 's'} ${calView === 'day' ? 'on this day' : 'this week'}</b>${ovs.map(e => `<div>${DAYS[isoDow(e.date)]} ${fmtDate(e.date)} · <b>${esc(e.title)}</b> ${e.start}–${e.end} — ${esc(e.overlap)}</div>`).join('')}</div>` : ''}
+  <div class="cal-layout"><aside class="cal-side">
+    <div class="card"><div class="row between"><button type="button" class="link-btn" id="mprev" aria-label="Previous month">‹</button><b>${MONTHS[Number(calDate.slice(5, 7)) - 1]} ${y}</b><button type="button" class="link-btn" id="mnext" aria-label="Next month">›</button></div>${miniMonthHtml(calDate, miniBusy, today)}</div>
+    <div class="card"><h3>Today’s events</h3><p class="small muted">${DAYS[isoDow(today)]}, ${fmtDate(today)}</p>${todays.map(e => `<div class="today-ev ${e.type}"><span>${e.type === 'DEADLINE' ? 'Due today' : e.allDay ? 'All day' : `${e.start}–${e.end}`}</span><b>${esc(e.title)}</b></div>`).join('') || '<p class="small muted">Nothing planned today.</p>'}</div>
+  </aside><section class="cal-body">
+    <div class="row between" style="margin-bottom:12px"><div class="row"><button class="btn small" id="prev" aria-label="Previous">‹</button><button class="btn small" id="this">Today</button><button class="btn small" id="next" aria-label="Next">›</button><b>${label}</b>
+      <select id="cal-view" class="cal-view" aria-label="Calendar view">${['day', 'week', 'month', 'year'].map(v => `<option value="${v}" ${v === calView ? 'selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div>
+      <div class="legend-cal"><span>Personal</span><span class="c">Class</span><span class="t">Team</span><span class="g">Google</span>${own ? '<span class="d">Deadline</span><span class="o">Overlap</span>' : ''}</div></div>
+    ${calView === 'month' ? calMonthGrid(calDate, j.entries, today) : calView === 'year' ? calYearGrid(calDate, busy, today) : calTimeGrid(days, j.entries, own, today)}
+  </section></div>`;
+  const show = (date, v) => { calDate = date; if (v) calView = v; pageCalendar(userId).catch(e => showError(e)); };
+  const step = n => calView === 'day' ? addDays(calDate, n) : calView === 'week' ? addDays(calDate, 7 * n) : addMonths(calDate, calView === 'month' ? n : 12 * n);
+  $('#prev').onclick = () => show(step(-1)); $('#next').onclick = () => show(step(1)); $('#this').onclick = () => show(today);
+  $('#mprev').onclick = () => show(addMonths(calDate, -1)); $('#mnext').onclick = () => show(addMonths(calDate, 1));
+  $('#cal-view').onchange = e => show(calDate, e.target.value);
+  $$('[data-day]', main()).forEach(b => b.onclick = () => show(b.dataset.day, b.dataset.open || (calView === 'month' || calView === 'year' ? 'day' : null)));
+  const grid = $('#cal-grid');
+  clearInterval(calTimer);
+  if (grid) {
+    grid.scrollTop = oldScroll === null ? 7 * CAL_PX : oldScroll;
+    moveNowLine();
+    if (oldScroll === null && $('#now-line')) grid.scrollTop = Math.max(0, parseFloat($('#now-line').style.top) - 300);
+    calTimer = setInterval(moveNowLine, 30000);
+  }
+  if (!own) return;
+  $('#add').onclick = () => activityForm(null, calDate);
+  $('#ics').onclick = icsForm;
+  $('#gcal').onclick = () => googleForm().catch(e => showError(e));
+  autoGoogle();
   $$('.ev').forEach(el => el.onclick = () => {
     const e = j.entries.find(x => x.id === el.dataset.id && x.date === el.dataset.date);
-    const kind = e.type === 'TEAM' ? 'Team event' : e.type === 'CLASS' ? 'Class (from your Spectrum timetable)' : 'Personal activity';
-    const why = e.type === 'CLASS' ? 'Change or delete classes on the <a href="#/spectrum" data-close>Spectrum page</a>.' : 'Only the team host can edit this event.';
+    const kind = e.type === 'TEAM' ? 'Team event' : e.type === 'CLASS' ? 'Class (from your Spectrum timetable)' : e.type === 'GOOGLE' ? 'Google Calendar event' : 'Personal activity';
+    const why = e.type === 'CLASS' ? 'Change or delete classes on the <a href="#/spectrum" data-close>Spectrum page</a>.' : e.type === 'GOOGLE' ? 'Change this event in Google Calendar, then sync.' : 'Only the team host can edit this event.';
     modal(`<div class="eyebrow">${kind}</div><h2>${esc(e.title)}</h2><p>${fmtDate(e.date)} · ${e.start}–${e.end}${e.repeat === 'WEEKLY' || e.type === 'CLASS' ? ' · repeats weekly' : ''}</p>
       ${e.overlap ? `<div class="warn"><b>! </b>${esc(e.overlap)}</div>` : ''}
       <p class="small muted">Visibility: ${e.visibility === 'PUBLIC' ? 'Public (others see the title)' : 'Busy only (others see “Busy”)'}</p><div id="merr"></div>
@@ -845,6 +1009,49 @@ async function pageCalendar(userId) {
       $('#ed', m).onclick = () => { close(); activityForm(e); };
       $('#del', m).onclick = async () => { try { await api('calendar/deleteactivity', { id: e.id }); close(); toast('Deleted.'); pageCalendar(); } catch (err) { showError(err, $('#merr', m)); } };
     });
+  });
+}
+/* ---- Google Calendar (read only): Java downloads the secret iCal address, or reads an exported file ---- */
+let googleTried = 0;
+/** Refreshes a connected Google Calendar in the background, at most every 15 minutes. */
+async function autoGoogle() {
+  if (Date.now() - googleTried < 15 * 60000) return;
+  googleTried = Date.now();
+  try { const g = await api('calendar/google'); if (!g.connected) return; await api('calendar/googlesync', {}); if (location.hash === '#/calendar' && !$('.backdrop')) pageCalendar(); } catch (e) { /* the saved events stay; "Sync now" shows the reason */ }
+}
+async function googleForm() {
+  const g = await api('calendar/google');
+  modal(`<h2>Google Calendar</h2><p class="muted">${g.connected ? `Connected${g.syncedAt ? ' · last sync ' + esc(g.syncedAt.slice(0, 16)) : ''}. It refreshes when you open the Calendar.` : 'Show your Google events here. Campusly can only read them.'}</p>
+    <div class="row" style="flex-wrap:wrap;margin:12px 0"><a class="btn" href="https://calendar.google.com/calendar/u/0/r" target="_blank" rel="noopener">Open Google Calendar ↗</a>${g.connected ? '<button class="btn primary" id="gsync">Sync now</button><button class="btn danger" id="goff">Disconnect</button>' : ''}</div>
+    ${g.connected ? '' : `<form id="gf"><div class="field"><label for="gurl">Secret address in iCal format</label><input id="gurl" name="url" type="password" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></div>
+      <ol class="small muted g-steps"><li>On a computer, open <a href="https://calendar.google.com/calendar/u/0/r/settings" target="_blank" rel="noopener">Google Calendar settings</a>.</li><li>Choose your calendar on the left, under “Settings for my calendars”.</li><li>Scroll to “Integrate calendar” and copy <b>Secret address in iCal format</b>.</li></ol>
+      <p class="small muted">Keep this address private. It is saved only on this computer, in user_calendars.txt.</p><button class="btn primary block">Connect</button></form>`}
+    <details class="g-file"><summary>Or import an exported .ics file once</summary><div class="field" style="margin-top:10px"><input type="file" id="gfile" accept=".ics,text/calendar" aria-label="Google Calendar file"></div></details>
+    <div id="merr"></div><div class="actions"><button class="btn" data-close>Close</button></div>`, (m, close) => {
+    const run = async (btn, text, work, msg) => { const old = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = text; } $('#merr', m).innerHTML = '';
+      try { const r = await work(); googleTried = Date.now(); close(); toast(msg(r)); pageCalendar(); } catch (err) { if (btn) { btn.disabled = false; btn.textContent = old; } showError(err, $('#merr', m)); } };
+    const n = r => `${r.events} Google event${r.events === 1 ? '' : 's'} shown in your Calendar.`;
+    if ($('#gf', m)) $('#gf', m).onsubmit = e => { e.preventDefault(); run($('#gf button', m), 'Connecting…', () => api('calendar/googleconnect', formObj(e.target)), n); };
+    if ($('#gsync', m)) $('#gsync', m).onclick = e => run(e.target, 'Syncing…', () => api('calendar/googlesync', {}), n);
+    if ($('#goff', m)) $('#goff', m).onclick = e => run(e.target, 'Removing…', () => api('calendar/googledisconnect', {}), () => 'Google Calendar disconnected.');
+    $('#gfile', m).onchange = e => { const f = e.target.files[0]; if (f) run(null, '', async () => api('calendar/googleimport', { text: await f.text() }), n); };
+  });
+}
+/** Upload a Spectrum .ics file. The browser only reads the text; Java (CourseManager) understands it. */
+function icsForm() {
+  modal(`<h2>Import Spectrum calendar</h2><p class="small muted">In Spectrum open <b>Calendar → Import or export calendars → Export calendar</b>, choose “All courses”, then download the .ics file and choose it here. Deadlines with a course code are added to your courses and Calendar.</p>
+    <form id="icsf"><div class="field"><label>Calendar file (.ics)</label><input type="file" id="icsfile" accept=".ics,text/calendar"></div><div id="merr"></div>
+    <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Import</button></div></form>`, (m, close) => {
+    $('#icsf', m).onsubmit = async ev => {
+      ev.preventDefault();
+      const f = $('#icsfile', m).files[0];
+      try {
+        if (!f) throw Object.assign(new Error('Choose an .ics file first.'), { type: 'No file' });
+        const text = await f.text();
+        if (!text.includes('BEGIN:VCALENDAR')) throw Object.assign(new Error('This is not a calendar (.ics) file.'), { type: 'Wrong file' });
+        const r = await api('spectrum/import', { text }); close(); toast(r.message); pageCalendar();
+      } catch (err) { showError(err, $('#merr', m)); }
+    };
   });
 }
 function toMin(t) { return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); }
@@ -882,17 +1089,6 @@ function activityForm(e, defDate) {
     };
   });
 }
-async function othersPicker() {
-  try {
-    const list = await api('teams/list');
-    const mine = list.teams.filter(t => t.mine || t.myRequest === 'ACCEPTED');
-    const people = new Map();
-    for (const t of mine) { const d = await api('teams/detail?id=' + t.id); d.members.forEach(m => { if (m.id !== ME.id) people.set(m.id, `${m.name} · ${t.title}`); }); }
-    modal(`<h2>View someone’s availability</h2><p class="small muted">People in your teams.</p>${people.size ? [...people].map(([id, label]) => `<a class="btn block" style="margin-top:8px" href="#/calendar/${id}" data-close>${esc(label)}</a>`).join('') : '<p class="muted">Join or host a team first.</p>'}
-      <div class="actions"><button class="btn" data-close>Close</button></div>`);
-  } catch (e) { showError(e); }
-}
-
 /* ================= résumé (Harvard style, ported from the harvard-resume project) ================= */
 // The page keeps the résumé in RS while you type. Every change is saved by Java (resume/saveresume, about 1 s after
 // you stop typing); Java answers with the Résumé check. The same "view" object draws the preview and the Word file.
@@ -956,6 +1152,18 @@ function rsPaperHtml(v) {
     ${v.sections.map(s => `<section class="rs-section"><h2 class="rs-heading">${s.title}</h2>${s.kind === 'skills' ? s.rows.map(r => `<p class="rs-line">${r.label ? `<strong>${esc(r.label)}: </strong>` : ''}${esc(r.items)}</p>`).join('') : s.entries.map(entry).join('')}</section>`).join('')}`;
 }
 
+const RS_SAMPLE = {
+  EDU: [{ heading: { left: 'Universiti Malaya', right: 'Kuala Lumpur, Malaysia' }, sub: { left: 'Bachelor of Computer Science', right: 'Sep 2026 – Expected Jul 2030' }, lines: ['GPA: 3.80', 'Relevant coursework: Fundamentals of Programming, Computer Systems and Organization'], bullets: [] }],
+  EXP: [{ heading: { left: 'Student Society', right: 'Kuala Lumpur, Malaysia' }, sub: { left: 'Event Committee Member', right: 'Oct 2026 – Present' }, lines: [], bullets: ['Organised a coding workshop for 60 first-year students', 'Designed posters and managed sign-ups with a team of 5'] },
+    { heading: { left: 'Campus Cafe', right: 'Petaling Jaya, Malaysia' }, sub: { left: 'Part-time Barista', right: 'Jan 2026 – Aug 2026' }, lines: [], bullets: ['Served up to 80 customers per shift and trained 2 new staff'] }],
+  PROJ: [{ heading: { left: 'Campusly – Student Service Hub', leftExtra: 'Java, JavaScript', right: 'Dec 2026' }, lines: [], bullets: ['Built a web app with a Java backend, plain arrays and text files', 'Connected an AI assistant that answers from campus data'] }],
+  SKILL: [{ label: 'Languages', items: 'Java, Python, JavaScript' }, { label: 'Tools', items: 'Git, Figma, VS Code' }, { label: 'Spoken', items: 'English, Malay, Mandarin' }]
+};
+/** The sections the student has not filled in yet, shown in grey on the preview only. */
+function rsSampleHtml(v) {
+  const missing = RS_KINDS.filter(k => !v.sections.some(s => s.title === k.title));
+  return missing.length ? `<div class="rs-sample" aria-hidden="true">${rsPaperHtml({ name: 'x', contact: [], sections: missing.map(k => k.kind === 'SKILL' ? { kind: 'skills', title: k.title, rows: RS_SAMPLE.SKILL } : { kind: 'entries', title: k.title, entries: RS_SAMPLE[k.kind] }) }).replace(/^[\s\S]*?<\/p>/, '')}<p class="rs-tip">Grey text is only an example. It disappears when you fill in that section and is never downloaded.</p></div>` : '';
+}
 /* ---- editor ---- */
 function rsField(label, path, value, attrs = '') { return `<div class="field"><label>${label}</label><input data-p="${path}" value="${esc(value)}" ${attrs}></div>`; }
 function rsEndField(i, e, allow) {   // allow: 'PRESENT' (jobs) or 'EXPECTED' (studies)
@@ -1012,7 +1220,7 @@ async function pageResume() {
     <div id="rsed" style="margin-top:14px"></div><div id="err"></div><p class="small muted" id="rssave" style="margin-top:8px">Saved by Java to resumes.txt and resume_entries.txt while you type.</p></div>
     <div class="rs-side"><div class="rs-preview"><div class="paper" id="rspaper"></div></div><div class="card rs-checks" id="rschecks"></div></div></div>`;
   const fit = () => { const p = $('#rspaper'); if (!p) return; p.style.zoom = 1; p.style.zoom = Math.min(1, p.parentElement.clientWidth / p.offsetWidth).toFixed(3); };
-  const draw = () => { $('#rspaper').innerHTML = rsPaperHtml(rsView()); fit(); };
+  const draw = () => { const v = rsView(); $('#rspaper').innerHTML = rsPaperHtml(v) + rsSampleHtml(v); fit(); };
   window.onresize = fit;   // the A4 sheet always fits the column (real size again when printed)
   const drawEditor = () => { $('#rsed').innerHTML = rsEditorHtml(); bind(); };
   const drawChecks = () => { $('#rschecks').innerHTML = rsChecksHtml(); };
@@ -1076,8 +1284,8 @@ async function pageResume() {
   };
   $('#docx').onclick = async () => {
     try {
-      RX_MOD = RX_MOD || await import('./dist/campusly-react.js?t=' + RX_TS);
-      const blob = await RX_MOD.resumeDocxBlob(rsView());
+      const docx = await import('./dist/resume-docx.js?t=' + RX_TS);
+    const blob = await docx.resumeDocxBlob(rsView());
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = ((RS.contact.fullName || 'resume').trim().replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_') || 'resume') + '_Resume.docx';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -1089,15 +1297,15 @@ async function pageResume() {
 }
 
 /* ================= campus assistant ================= */
-const CHIPS = ['Scholarships', 'Hostel', 'Exam timetable', 'My deadlines', 'Competitions', 'Find a team', 'Second-hand items'];
+const GREETING = 'What can I help with?';
 function chatBubble(m) { return `<div class="msg ${m.role}">${m.note ? `<span class="note">${esc(m.note)}</span>` : ''}${esc(m.text)}</div>`; }
 async function loadChat(box) {
   const j = await api('assistant/history');
-  box.innerHTML = j.messages.length ? j.messages.map(chatBubble).join('') : '<div class="msg AI">Hi! Ask me about campus services, competitions, teams, second-hand items or your Spectrum deadlines.</div>';
+  box.innerHTML = j.messages.length ? j.messages.map(chatBubble).join('') : `<div class="msg AI">${GREETING} Ask me about campus services, competitions, teams, second-hand items or your Spectrum deadlines.</div>`;
   box.scrollTop = box.scrollHeight;
 }
 async function sendChat(box, input) {
-  const q = input.value.trim(); if (!q) return;
+  const q = input.value.trim(); if (!q || $('#typing', box)) return;   // one question at a time
   input.value = ''; box.insertAdjacentHTML('beforeend', chatBubble({ role: 'USER', text: q }) + '<div class="msg AI" id="typing">…</div>'); box.scrollTop = box.scrollHeight;
   try {
     const r = await api('assistant/ask', { q });
@@ -1106,20 +1314,44 @@ async function sendChat(box, input) {
   box.scrollTop = box.scrollHeight;
 }
 async function pageAssistant() {
-  main().innerHTML = `${head('Campus assistant', 'A little guidance, whenever you need it.', AI_ON ? 'Answers come only from Campusly’s own data.' : 'AI key not set – answers show the saved information directly.', '<button class="btn" id="clear">Clear history</button>')}
-  <div class="grid main-side"><div class="card chat-page"><div class="chat" id="chat"></div><div class="chat-input"><input id="q" placeholder="Ask about teams, items, deadlines or campus services…" maxlength="300"><button class="btn primary" id="send">Send</button></div></div>
-  <div class="card"><h3>What can I help with?</h3><div class="chips" style="margin-top:10px">${CHIPS.map(c => `<button class="chip" data-q="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-    <p class="small muted" style="margin-top:16px">Suggestions, not decisions. You’re in charge.</p><h3 style="margin-top:16px">A note on privacy</h3><p class="small muted">The assistant never sees emails, student IDs or other people’s deadlines.</p></div></div>`;
-  const box = $('#chat'), input = $('#q');
-  await loadChat(box);
-  $('#send').onclick = () => sendChat(box, input); input.onkeydown = e => { if (e.key === 'Enter') sendChat(box, input); };
-  $$('[data-q]').forEach(c => c.onclick = () => { input.value = c.dataset.q === 'My deadlines' ? 'What are my upcoming deadlines?' : c.dataset.q === 'Find a team' ? 'Recommend a team for me' : c.dataset.q === 'Second-hand items' ? 'What second-hand items are for sale?' : c.dataset.q === 'Competitions' ? 'Any upcoming competitions?' : `Tell me about ${c.dataset.q.toLowerCase()}`; sendChat(box, input); });
-  $('#clear').onclick = async () => { if (await confirmBox('Clear chat history?', 'Your saved conversation will be deleted.', 'Clear', true)) { await api('assistant/clear', {}); loadChat(box); } };
+  $$('.chatpop').forEach(x => x.remove());
+  const m = main(); m.classList.add('assist-main');
+  m.innerHTML = `<aside class="assist-side"><div class="row between"><h3>History</h3><button class="link-btn" id="clear">Clear</button></div><div class="assist-list" id="hist"></div></aside>
+  <section class="assist-stage"><div class="assist-talk"><div class="assist-figure planet" id="figure" data-color="#FF5A1F"></div><div class="speech-box"><div class="speech" id="speech" aria-live="polite" tabindex="0">${GREETING}</div></div></div>
+    <form class="assist-input" id="ask"><input id="q" placeholder="Type your message…" maxlength="300" autocomplete="off" aria-label="Your message"><button class="btn primary">Send</button></form>
+    <p class="small muted assist-note">${AI_ON ? 'Answers come only from Campusly’s own data.' : 'AI key not set – answers show the saved information directly.'} Emails, student IDs and other people’s deadlines are never shared.</p></section>`;
+  const speech = $('#speech'), input = $('#q'), figure = $('#figure');
+  let pairs = [], busy = false;
+  addPlanets([figure]);
+  const say = html => { speech.innerHTML = html; speech.scrollTop = 0; };
+  const answer = p => (p.note ? `<span class="note">${esc(p.note)}</span>` : '') + esc(p.a).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const draw = on => {
+    $('#hist', m).innerHTML = pairs.map((p, i) => `<button type="button" data-i="${i}" class="${i === on ? 'on' : ''}"><span>${esc(p.a)}</span><b>${esc(p.q)}</b></button>`).reverse().join('') || `<p class="small muted">${GREETING}</p>`;
+    $$('#hist button', m).forEach(b => b.onclick = () => { if (busy) return; const i = Number(b.dataset.i); say(`<span class="asked">${esc(pairs[i].q)}</span>${answer(pairs[i])}`); draw(i); });
+  };
+  const load = async () => {
+    const j = await api('assistant/history'); pairs = [];
+    j.messages.forEach(x => { if (x.role === 'USER') pairs.push({ q: x.text, a: '' }); else if (pairs.length) pairs[pairs.length - 1].a = x.text; });
+    if (m.isConnected) draw(-1);
+  };
+  $('#ask').onsubmit = async e => {
+    e.preventDefault();
+    const q = input.value.trim(); if (!q || busy) return;
+    busy = true; input.value = ''; figure.classList.add('thinking'); say('<span class="dots"><i></i><i></i><i></i></span>');
+    try {
+      const r = await api('assistant/ask', { q }), p = { q, a: r.reply, note: r.note || r.type || '' };
+      pairs.push(p); say(answer(p)); if (m.isConnected) draw(pairs.length - 1);
+    } catch (err) { say(errorHtml(err)); input.value = q; }
+    busy = false; figure.classList.remove('thinking');
+  };
+  $('#clear').onclick = async () => { if (await confirmBox('Clear chat history?', 'Your saved conversation will be deleted.', 'Clear', true)) { try { await api('assistant/clear', {}); say(GREETING); await load(); } catch (e) { showError(e); } } };
+  await load();
+  input.focus();
 }
 function toggleChatPopup() {
   const old = $('.chatpop'); if (old) { old.remove(); return; }
   const p = document.createElement('div'); p.className = 'chatpop';
-  p.innerHTML = `<header><b>${icon('spark').replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px;color:var(--purple)"')} Campus AI</b><div class="row"><a class="small" href="#/assistant" id="full">Open full page</a><button class="link-btn" id="x">✕</button></div></header>
+  p.innerHTML = `<header><b>Campus AI</b><div class="row"><a class="small" href="#/assistant" id="full">Open full page</a><button class="link-btn" id="x" aria-label="Close chat">✕</button></div></header>
     <div class="chat"></div><div class="chat-input"><input placeholder="Ask a question…" maxlength="300"><button class="btn primary small">Send</button></div>`;
   document.body.appendChild(p);
   const box = $('.chat', p), input = $('input', p);
@@ -1241,4 +1473,4 @@ async function adminAiLog() {
 }
 
 /* ================= start ================= */
-route();
+navigate();

@@ -1,4 +1,6 @@
 config.txt
+user_keys.txt
+user_calendars.txt
 out/
 output/
 .graphify-syllabus/
