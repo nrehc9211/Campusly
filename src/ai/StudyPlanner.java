@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import manager.CourseManager;
 import model.AIResult;
 import model.Assignment;
-import model.Course;
+import model.ClassSession;
 import model.Student;
 
 /**
@@ -41,10 +41,10 @@ public class StudyPlanner {
             list += "- " + tasks[i].getCourseCode() + ": " + tasks[i].getTitle()
                 + " (due " + tasks[i].getDueDate() + ", " + tasks[i].daysLeft() + " days left)\n";
         }
-        Course[] low = courses.getLowAttendanceCourses(s.getId());
-        String lowText = "";
-        for (int i = 0; i < low.length; i++) {
-            lowText += low[i].getCode() + " ";
+        ClassSession[] cls = courses.getClassesFor(s.getId());
+        String classText = "";
+        for (int i = 0; i < cls.length; i++) {
+            classText += "- " + cls[i].getSummary() + "\n";
         }
 
         String prompt = PromptGuard.SYSTEM_PREFIX
@@ -52,14 +52,14 @@ public class StudyPlanner {
             + "Make a realistic study plan for the next 7 days, one short line per day, "
             + "for these unfinished assignments (most urgent first). Use only these tasks.\n"
             + list
-            + (lowText.isEmpty() ? "" : "Also remind the student to attend classes for: " + lowText + "(attendance below 80%).\n");
+            + (classText.isEmpty() ? "" : "The student has these weekly classes; do not plan study at those times:\n" + classText);
 
         try {
             String reply = ai.ask(prompt);
             AILogger.log(s.getId(), "STUDY_PLANNER", reply);
             return new AIResult(reply, true, null);
         } catch (AIServiceException e) {
-            return new AIResult(simplePlan(tasks, lowText), false,
+            return new AIResult(simplePlan(tasks, classText), false,
                 "AI is unavailable (" + e.getMessage() + ") - this plan was made by Java.");
         }
     }
@@ -69,7 +69,7 @@ public class StudyPlanner {
      * in turn, but skips tasks whose deadline has already passed on that day
      * (overdue tasks are only planned if nothing else is left).
      */
-    private String simplePlan(Assignment[] tasks, String lowText) {
+    private String simplePlan(Assignment[] tasks, String classText) {
         String text = "Plan for the next 7 days (nearest deadline first):\n";
         LocalDate today = LocalDate.now();
         int next = 0;
@@ -89,8 +89,8 @@ public class StudyPlanner {
             text += day.getDayOfWeek() + " " + day + ": work on "
                 + pick.getCourseCode() + " - " + pick.getTitle() + " (due " + pick.getDueDate() + ")\n";
         }
-        if (!lowText.isEmpty()) {
-            text += "Attendance below 80% in: " + lowText + "- do not skip these classes.\n";
+        if (!classText.isEmpty()) {
+            text += "Keep your weekly classes free:\n" + classText;
         }
         return text;
     }

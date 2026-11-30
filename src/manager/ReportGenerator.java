@@ -49,7 +49,7 @@ public class ReportGenerator {
             + "Spectrum\n"
             + "  Courses saved: " + courses.getCourseCount() + "\n"
             + "  Assignments  : " + courses.getAssignmentCount() + "\n"
-            + "  Courses below 80% attendance: " + courses.countLowAttendanceAll() + "\n\n"
+            + "  Weekly classes in timetables: " + courses.getClassCount() + "\n\n"
             + "Campus assistant\n"
             + "  FAQ entries: " + faq.getCount() + "\n"
             + "  AI replies today: " + AILogger.countToday(null) + "\n"

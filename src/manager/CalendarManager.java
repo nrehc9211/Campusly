@@ -3,11 +3,12 @@ package manager;
 import exception.ArrayFullException;
 import exception.InvalidInputException;
 import exception.NotFoundException;
-import exception.ScheduleConflictException;
 import exception.UnauthorizedException;
 import java.time.LocalDate;
 import model.Assignment;
 import model.CalendarEntry;
+import model.ClassEntry;
+import model.ClassSession;
 import model.DeadlineEntry;
 import model.PersonalActivity;
 import model.TeamActivity;
@@ -18,7 +19,9 @@ import util.TextUtil;
 /**
  * Calendar entries (CalendarEntry[] + counter, calendar.txt).
  * One array holds PersonalActivity and TeamActivity objects together (polymorphism);
- * DeadlineEntry objects are made from Spectrum assignments when a week is shown.
+ * DeadlineEntry and ClassEntry objects are made from Spectrum data when a week is shown.
+ * Overlapping entries are allowed (a student may really have two things at once);
+ * getWeek marks them so the Calendar can show a small "!".
  */
 public class CalendarManager {
     private static final int MAX_ENTRIES = 1000;
@@ -121,8 +124,25 @@ public class CalendarManager {
                     return c;
                 }
             }
+            ClassSession[] cls = courses.getClassesFor(ownerId);
+            for (int i = 0; i < cls.length; i++) {
+                if (cls[i].occursOn(day) && s < cls[i].getEndMinutes() && cls[i].getStartMinutes() < e) {
+                    return new ClassEntry(cls[i], "", day.toString());
+                }
+            }
         }
         return null;
+    }
+
+    private String lastOverlap = "";
+
+    /** What the last added / edited activity overlaps, e.g. "WIX1002 Lecture · DK1 10:00–12:00", or "". */
+    public String getLastOverlap() {
+        return lastOverlap;
+    }
+
+    private static String describe(CalendarEntry c) {
+        return c == null ? "" : c.getTitle() + " " + c.getStart() + "–" + c.getEnd();
     }
 
     private String[] checkActivity(String title, String date, String start, String end, String visibility,
@@ -143,16 +163,15 @@ public class CalendarManager {
         return new String[] { t, d, vis, rep, until };
     }
 
-    /** Adds a personal activity; refuses it if it overlaps another of the owner's activities. */
+    /**
+     * Adds a personal activity. It is saved even if it overlaps something; the overlap is
+     * returned in getLastOverlap() (or "") so the page can warn the student.
+     */
     public CalendarEntry addActivity(User owner, String title, String date, String start, String end,
                                      String visibility, String repeat, String repeatUntil)
-            throws InvalidInputException, ScheduleConflictException, ArrayFullException {
+            throws InvalidInputException, ArrayFullException {
         String[] v = checkActivity(title, date, start, end, visibility, repeat, repeatUntil);
-        CalendarEntry clash = findConflict(owner.getId(), "", v[1], start, end, v[3], v[4]);
-        if (clash != null) {
-            throw new ScheduleConflictException("This overlaps with '" + clash.getTitle() + "' " + clash.getStart()
-                + "–" + clash.getEnd() + ".");
-        }
+        lastOverlap = describe(findConflict(owner.getId(), "", v[1], start, end, v[3], v[4]));
         if (entryCount == MAX_ENTRIES) {
             throw new ArrayFullException("The calendar is full (max " + MAX_ENTRIES + " entries).");
         }
@@ -186,14 +205,10 @@ public class CalendarManager {
 
     public void editActivity(User user, String id, String title, String date, String start, String end,
                              String visibility, String repeat, String repeatUntil)
-            throws NotFoundException, UnauthorizedException, InvalidInputException, ScheduleConflictException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException {
         CalendarEntry e = findEditable(user, id);
         String[] v = checkActivity(title, date, start, end, visibility, repeat, repeatUntil);
-        CalendarEntry clash = findConflict(user.getId(), e.getId(), v[1], start, end, v[3], v[4]);
-        if (clash != null) {
-            throw new ScheduleConflictException("This overlaps with '" + clash.getTitle() + "' " + clash.getStart()
-                + "–" + clash.getEnd() + ".");
-        }
+        lastOverlap = describe(findConflict(user.getId(), e.getId(), v[1], start, end, v[3], v[4]));
         e.update(v[0], v[1], start, end, v[2], v[3], v[4]);
         save();
     }
@@ -242,6 +257,16 @@ public class CalendarManager {
                 }
             }
         }
+        ClassSession[] cls = courses.getClassesFor(ownerId);      // the weekly timetable (always busy)
+        for (int d = 0; d < 7; d++) {
+            LocalDate day = weekStart.plusDays(d);
+            for (int i = 0; i < cls.length && n < MAX_ENTRIES; i++) {
+                if (cls[i].occursOn(day)) {
+                    tmp[n] = new ClassEntry(cls[i], courses.courseName(ownerId, cls[i].getCourseCode()), day.toString());
+                    n++;
+                }
+            }
+        }
         if (includeDeadlines) {
             Assignment[] list = courses.getAssignmentsFor(ownerId, false);
             for (int i = 0; i < list.length && n < MAX_ENTRIES; i++) {
@@ -256,7 +281,36 @@ public class CalendarManager {
         for (int i = 0; i < n; i++) {
             result[i] = tmp[i];
         }
+        markOverlaps(result);
         return result;
+    }
+
+    /**
+     * Gives every timed entry that overlaps another one on the same day a note like
+     * "Overlaps with Lab 13:00–15:00". Deadlines (no time) are skipped. Two nested loops, no Collections.
+     */
+    public static int markOverlaps(CalendarEntry[] week) {
+        int count = 0;
+        for (int i = 0; i < week.length; i++) {
+            if (week[i].getType().equals("DEADLINE")) {
+                continue;
+            }
+            String note = "";
+            for (int j = 0; j < week.length; j++) {
+                CalendarEntry o = week[j];
+                if (i == j || o.getType().equals("DEADLINE") || !o.getDate().equals(week[i].getDate())) {
+                    continue;
+                }
+                if (week[i].getStartMinutes() < o.getEndMinutes() && o.getStartMinutes() < week[i].getEndMinutes()) {
+                    note += (note.isEmpty() ? "Overlaps with " : ", ") + o.getTitle() + " " + o.getStart() + "–" + o.getEnd();
+                }
+            }
+            week[i].setOverlapNote(note);
+            if (!note.isEmpty()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /** Monday of the week that contains this date. */

@@ -3,90 +3,73 @@ package ai;
 import exception.AILimitExceededException;
 import exception.AIServiceException;
 import exception.InvalidInputException;
-import exception.NotFoundException;
-import manager.ResumeManager;
 import model.AIResult;
-import model.Resume;
 import model.Student;
-import util.FileManager;
 
 /**
- * Resume builder: takes the student's saved resume information and asks the AI
- * to write a clean, concise (Harvard-style) resume. The AI must NOT invent anything.
- * The result is saved to output/resume_<studentId>.txt.
- * If the AI is unavailable, Java formats the same information itself.
+ * Résumé AI helper (Harvard style). The student writes every fact themselves in the résumé editor;
+ * the AI only rewrites ONE bullet point at a time into a short, action-verb bullet.
+ * It must not invent anything (no new numbers, tools, results or employers).
+ * If the AI is unavailable, Java tidies the bullet itself (capital letter, no "I", no full stop).
  */
 public class ResumeBuilder {
-    private final ResumeManager resumes;
     private final AIHelper ai;
     private final PromptGuard guard;
 
-    public ResumeBuilder(ResumeManager resumes, AIHelper ai, PromptGuard guard) {
-        this.resumes = resumes;
+    public ResumeBuilder(AIHelper ai, PromptGuard guard) {
         this.ai = ai;
         this.guard = guard;
     }
 
-    public AIResult generate(Student s)
-            throws NotFoundException, InvalidInputException, AILimitExceededException {
-        Resume r = resumes.getResume(s.getId());
-        guard.checkBanned("Resume information", r.getDreamRole() + " " + r.getSkills() + " "
-            + r.getEducation() + " " + r.getExperience() + " " + r.getProjects());
+    /** bullet = the text to improve; context = e.g. "Software intern at Grab" (only to pick the right verb). */
+    public AIResult polish(Student s, String bullet, String context)
+            throws InvalidInputException, AILimitExceededException {
+        guard.checkText("Bullet point", bullet);                    // empty, too long, banned words
+        String ctx = context == null ? "" : context.trim();
+        if (ctx.length() > 120) {
+            ctx = ctx.substring(0, 120);
+        }
+        guard.checkBanned("Context", ctx);
         guard.checkDailyLimit(s);
 
-        String style = r.getTemplate().equals("PROFESSIONAL")
-            ? "a formal, professional layout"
-            : "a simple, clean layout";
         String prompt = PromptGuard.SYSTEM_PREFIX
-            + "Write a one-page resume in plain text (no markdown symbols) using " + style + ", "
-            + "in Harvard resume style: short bullet points that start with action verbs.\n"
-            + "STRICT RULE: use ONLY the facts below. Do not invent achievements, numbers, companies, "
-            + "dates or skills. If a section has no information, leave that section out.\n\n"
-            + "Name: " + s.getName() + "\n"
-            + "Email: " + s.getEmail() + "\n"
-            + "Faculty: " + s.getFaculty() + "\n"
-            + "Target role: " + r.getDreamRole() + "\n"
-            + "Skills: " + r.getSkills() + "\n"
-            + "Education: " + r.getEducation() + "\n"
-            + "Experience: " + r.getExperience() + "\n"
-            + "Projects: " + r.getProjects() + "\n";
-
-        String text;
-        boolean fromAI;
-        String note;
+            + "Rewrite this résumé bullet point for a one-page Harvard-style résumé.\n"
+            + "Rules: start with a strong past-tense action verb (Built, Led, Designed, Reduced...), "
+            + "at most 25 words, no 'I', no full stop at the end, plain text only, ONE line.\n"
+            + "STRICT: keep every fact and do NOT add any number, result, tool, company or skill that is not in the original.\n"
+            + (ctx.isEmpty() ? "" : "Context (do not add it to the bullet): " + ctx + "\n")
+            + "Original: " + bullet.trim() + "\n"
+            + "Reply with the new bullet only.";
         try {
-            text = ai.ask(prompt);
-            fromAI = true;
-            AILogger.log(s.getId(), "RESUME", text);
-            note = null;
+            String reply = ai.ask(prompt).trim();
+            int nl = reply.indexOf('\n');
+            if (nl > 0) {
+                reply = reply.substring(0, nl).trim();               // keep one line only
+            }
+            reply = tidy(reply);
+            AILogger.log(s.getId(), "RESUME_BULLET", reply);
+            return new AIResult(reply, true, null);
         } catch (AIServiceException e) {
-            text = buildPlainResume(s, r);
-            fromAI = false;
-            note = "AI is unavailable (" + e.getMessage() + ") - this resume was formatted by Java.";
+            return new AIResult(tidy(bullet), false,
+                "AI is unavailable (" + e.getMessage() + ") – Java only tidied the wording. Start with a verb like Built or Led.");
         }
-        String path = FileManager.OUTPUT_DIR + "/resume_" + s.getId() + ".txt";
-        FileManager.writeText(path, text);
-        String saved = "Saved to " + path;
-        return new AIResult(text, fromAI, note == null ? saved : note + " " + saved);
     }
 
-    /** Fallback layout made without AI. */
-    private String buildPlainResume(Student s, Resume r) {
-        String line = r.getTemplate().equals("PROFESSIONAL")
-            ? "============================================================\n"
-            : "------------------------------------------------------------\n";
-        String text = s.getName().toUpperCase() + "\n"
-            + s.getEmail() + (s.getFaculty().isEmpty() ? "" : " | " + s.getFaculty()) + "\n"
-            + line
-            + "TARGET ROLE\n  " + r.getDreamRole() + "\n\n"
-            + "EDUCATION\n  " + r.getEducation() + "\n\n"
-            + "SKILLS\n  " + r.getSkills() + "\n";
-        if (!r.getExperience().isEmpty()) {
-            text += "\nEXPERIENCE\n  " + r.getExperience() + "\n";
+    /** Java fallback: removes "- ", "I " and the final full stop, and capitalises the first letter. */
+    static String tidy(String text) {
+        String t = text.trim();
+        while (t.startsWith("-") || t.startsWith("•") || t.startsWith("*")) {
+            t = t.substring(1).trim();
         }
-        if (!r.getProjects().isEmpty()) {
-            text += "\nPROJECTS\n  " + r.getProjects() + "\n";
+        if (t.toLowerCase().startsWith("i ")) {
+            t = t.substring(2).trim();
         }
-        return text + line;
+        if (t.endsWith(".")) {
+            t = t.substring(0, t.length() - 1);
+        }
+        if (!t.isEmpty()) {
+            t = Character.toUpperCase(t.charAt(0)) + t.substring(1);
+        }
+        return t;
     }
 }
