@@ -9,6 +9,7 @@ import util.TextUtil;
  *   PersonalActivity – added by the student, can repeat weekly, PUBLIC or BUSY.
  *   TeamActivity     – added automatically when a team is confirmed.
  *   DeadlineEntry    – made on the fly from Spectrum assignments, never saved.
+ *   ClassEntry       – made on the fly from the weekly class timetable (classes.txt), never saved.
  * The subclasses override getType(), canEdit(), isSaved(), getTitleFor() and copyForDate().
  *
  * calendar.txt: id|ownerId|PERSONAL/TEAM|title|date|start|end|PUBLIC/BUSY|teamId|NONE/WEEKLY|repeatUntil
@@ -24,6 +25,7 @@ public abstract class CalendarEntry {
     protected String teamId;
     protected String repeat;        // NONE or WEEKLY
     protected String repeatUntil;   // YYYY-MM-DD or ""
+    protected String overlapNote = "";   // set on the copies of one shown week, e.g. "Lab 13:00–15:00"; never saved
 
     public CalendarEntry(String id, String ownerId, String title, String date, String start, String end,
                          String visibility, String teamId, String repeat, String repeatUntil) {
@@ -90,8 +92,12 @@ public abstract class CalendarEntry {
         return new JsonBuilder().put("id", id).put("type", getType()).put("title", getTitleFor(viewer.getId()))
             .put("date", date).put("start", start).put("end", end).put("visibility", visibility)
             .put("teamId", teamId).put("repeat", repeat).put("repeatUntil", repeatUntil)
-            .put("canEdit", canEdit(viewer)).toString();
+            .put("canEdit", canEdit(viewer)).put("overlap", overlapNote).toString();
     }
+
+    /** Remembers what this (shown) entry overlaps with; the Calendar draws a small "!" for it. */
+    public void setOverlapNote(String note) { this.overlapNote = note; }
+    public String getOverlapNote() { return overlapNote; }
 
     public String getId() { return id; }
     public String getOwnerId() { return ownerId; }

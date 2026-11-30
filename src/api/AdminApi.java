@@ -29,7 +29,7 @@ public class AdminApi extends ApiHandler {
                     .put("lostOpen", hub.posts.countByType("LOST", true) + hub.posts.countByType("FOUND", true))
                     .put("forSale", hub.posts.countByType("SALE", true))
                     .put("pendingRequests", hub.teams.countPending())
-                    .put("lowAttendance", hub.courses.countLowAttendanceAll())
+                    .put("classes", hub.courses.getClassCount())
                     .put("unverified", hub.events.countUnverified())
                     .put("aiToday", AILogger.countToday(null)).put("aiTotal", AILogger.countAll()).toString();
             }

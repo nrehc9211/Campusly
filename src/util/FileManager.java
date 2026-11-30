@@ -23,7 +23,9 @@ public class FileManager {
     public static final String POSTS_FILE = DATA_DIR + "/posts.txt";
     public static final String REQUESTS_FILE = DATA_DIR + "/join_requests.txt";
     public static final String RESUMES_FILE = DATA_DIR + "/resumes.txt";
+    public static final String RESUME_ENTRIES_FILE = DATA_DIR + "/resume_entries.txt";
     public static final String COURSES_FILE = DATA_DIR + "/courses.txt";
+    public static final String CLASSES_FILE = DATA_DIR + "/classes.txt";
     public static final String ASSIGNMENTS_FILE = DATA_DIR + "/assignments.txt";
     public static final String SPECTRUM_IMPORT_FILE = DATA_DIR + "/spectrum_import.txt";
     public static final String CAMPUS_INFO_FILE = DATA_DIR + "/campus_info.txt";

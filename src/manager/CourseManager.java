@@ -3,24 +3,35 @@ package manager;
 import exception.ArrayFullException;
 import exception.InvalidInputException;
 import exception.NotFoundException;
+import exception.ScheduleConflictException;
 import exception.UnauthorizedException;
+import java.time.LocalDateTime;
 import model.Assignment;
+import model.ClassSession;
 import model.Course;
 import model.Student;
 import util.FileManager;
 import util.TextUtil;
 
 /**
- * Spectrum part: courses with attendance (Course[] + counter) and
- * assignments/deadlines (Assignment[] + counter). A student only sees their own.
- * Data can be typed in, or imported from data/spectrum_import.txt.
+ * Spectrum part, three plain arrays with their own counters:
+ *   Course[]       – the courses a student takes (code + name)
+ *   ClassSession[] – their weekly class timetable (day, time, location, online/offline)
+ *   Assignment[]   – assignments and deadlines
+ * A student only sees their own. Data can be typed in, or imported from text / data/spectrum_import.txt.
  */
 public class CourseManager {
     private static final int MAX_COURSES = 300;
+    private static final int MAX_CLASSES = 1000;
     private static final int MAX_ASSIGNMENTS = 1000;
+    /** The class reminder starts this many minutes before a class. */
+    public static final int REMIND_BEFORE_MINUTES = 15;
 
     private Course[] courses = new Course[MAX_COURSES];
     private int courseCount = 0;
+    private ClassSession[] classes = new ClassSession[MAX_CLASSES];
+    private int classCount = 0;
+    private int nextClassNumber = 1;
     private Assignment[] assignments = new Assignment[MAX_ASSIGNMENTS];
     private int assignmentCount = 0;
     private int nextNumber = 1;
@@ -32,14 +43,30 @@ public class CourseManager {
         String[] lines = FileManager.readLines(FileManager.COURSES_FILE);
         for (int i = 0; i < lines.length; i++) {
             String[] f = TextUtil.fields(lines[i]);
-            if (f.length < 5 || courseCount == MAX_COURSES) {
+            if (f.length < 3 || courseCount == MAX_COURSES) {
                 continue;
             }
+            courses[courseCount] = new Course(f[0], f[1], f[2]);   // old lines had attendance after the name: ignored
+            courseCount++;
+        }
+        classCount = 0;
+        nextClassNumber = 1;
+        lines = FileManager.readLines(FileManager.CLASSES_FILE);
+        for (int i = 0; i < lines.length; i++) {
+            String[] f = TextUtil.fields(lines[i]);
+            if (f.length < 9 || classCount == MAX_CLASSES || ClassSession.dayIndex(f[4]) == -1
+                    || !validTime(f[5]) || !validTime(f[6])) {
+                continue;
+            }
+            classes[classCount] = new ClassSession(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8]);
+            classCount++;
             try {
-                courses[courseCount] = new Course(f[0], f[1], f[2], Integer.parseInt(f[3]), Integer.parseInt(f[4]));
-                courseCount++;
-            } catch (NumberFormatException e) {
-                System.out.println("[CourseManager] Skipped a broken line in courses.txt");
+                int n = Integer.parseInt(f[0].substring(1));
+                if (n >= nextClassNumber) {
+                    nextClassNumber = n + 1;
+                }
+            } catch (NumberFormatException | StringIndexOutOfBoundsException e) {
+                // unusual ID: ignore
             }
         }
         assignmentCount = 0;
@@ -71,6 +98,12 @@ public class CourseManager {
         }
         FileManager.writeLines(FileManager.COURSES_FILE, lines, courseCount);
 
+        lines = new String[classCount];
+        for (int i = 0; i < classCount; i++) {
+            lines[i] = classes[i].toFileLine();
+        }
+        FileManager.writeLines(FileManager.CLASSES_FILE, lines, classCount);
+
         lines = new String[assignmentCount];
         for (int i = 0; i < assignmentCount; i++) {
             lines[i] = assignments[i].toFileLine();
@@ -89,50 +122,40 @@ public class CourseManager {
         return -1;
     }
 
-    private void validateAttendance(int attended, int total) throws InvalidInputException {
-        if (total < 0 || total > 200) {
-            throw new InvalidInputException("Total classes must be between 0 and 200.");
-        }
-        if (attended < 0 || attended > total) {
-            throw new InvalidInputException("Attended classes must be between 0 and the total (" + total + ").");
-        }
-    }
-
-    public Course addCourse(Student s, String code, String name, int attended, int total)
-            throws InvalidInputException, ArrayFullException {
+    private static String checkCode(String code) throws InvalidInputException {
         String c = TextUtil.requireText("Course code", code, 10).toUpperCase();
         if (!TextUtil.isAlphanumeric(c)) {
             throw new InvalidInputException("Course code must be letters and digits only, e.g. WIX1002.");
         }
+        return c;
+    }
+
+    /** Adds a course (code + name). The weekly class times are added with addClass. */
+    public Course addCourse(Student s, String code, String name) throws InvalidInputException, ArrayFullException {
+        String c = checkCode(code);
         String n = TextUtil.requireText("Course name", name, 80);
-        validateAttendance(attended, total);
         if (indexOfCourse(s.getId(), c) != -1) {
             throw new InvalidInputException("You already added " + c + ".");
         }
         if (courseCount == MAX_COURSES) {
             throw new ArrayFullException("No more courses can be added (max " + MAX_COURSES + ").");
         }
-        Course course = new Course(s.getId(), c, n, attended, total);
+        Course course = new Course(s.getId(), c, n);
         courses[courseCount] = course;
         courseCount++;
         save();
         return course;
     }
 
-    public void updateAttendance(Student s, String code, int attended, int total)
-            throws NotFoundException, InvalidInputException {
-        int idx = indexOfCourse(s.getId(), code);
-        if (idx == -1) {
-            throw new NotFoundException("You have no course " + code + ".");
-        }
-        validateAttendance(attended, total);
-        courses[idx].setAttendance(attended, total);
-        save();
+    /** The name of one of this student's courses, or the code itself if it is unknown. */
+    public String courseName(String studentId, String code) {
+        int idx = indexOfCourse(studentId, code);
+        return idx == -1 ? code : courses[idx].getName();
     }
 
-    /** Deletes a course and all of this student's assignments for it. */
+    /** Deletes a course with all of this student's classes and assignments for it. */
     public void deleteCourse(Student s, String code) throws NotFoundException {
-        int idx = indexOfCourse(s.getId(), code);
+        int idx = indexOfCourse(s.getId(), code == null ? "" : code);
         if (idx == -1) {
             throw new NotFoundException("You have no course " + code + ".");
         }
@@ -142,6 +165,11 @@ public class CourseManager {
         }
         courses[courseCount - 1] = null;
         courseCount--;
+        for (int i = classCount - 1; i >= 0; i--) {
+            if (classes[i].getStudentId().equals(s.getId()) && classes[i].getCourseCode().equals(c)) {
+                removeClassAt(i);
+            }
+        }
         for (int i = assignmentCount - 1; i >= 0; i--) {
             if (assignments[i].getStudentId().equals(s.getId()) && assignments[i].getCourseCode().equals(c)) {
                 removeAssignmentAt(i);
@@ -151,29 +179,176 @@ public class CourseManager {
     }
 
     public Course[] getCoursesFor(String studentId) {
-        return filterCourses(studentId, false);
-    }
-
-    public Course[] getLowAttendanceCourses(String studentId) {
-        return filterCourses(studentId, true);
-    }
-
-    private Course[] filterCourses(String studentId, boolean onlyLow) {
         int n = 0;
         for (int i = 0; i < courseCount; i++) {
-            if (courses[i].getStudentId().equals(studentId) && (!onlyLow || courses[i].isLowAttendance())) {
+            if (courses[i].getStudentId().equals(studentId)) {
                 n++;
             }
         }
         Course[] result = new Course[n];
         int k = 0;
         for (int i = 0; i < courseCount; i++) {
-            if (courses[i].getStudentId().equals(studentId) && (!onlyLow || courses[i].isLowAttendance())) {
+            if (courses[i].getStudentId().equals(studentId)) {
                 result[k] = courses[i];
                 k++;
             }
         }
         return result;
+    }
+
+    // ---------- weekly class timetable ----------
+
+    private static boolean validTime(String t) {
+        if (t == null || t.length() != 5 || t.charAt(2) != ':') {
+            return false;
+        }
+        try {
+            int h = Integer.parseInt(t.substring(0, 2));
+            int m = Integer.parseInt(t.substring(3, 5));
+            return h >= 0 && h <= 23 && m >= 0 && m <= 59;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Adds one weekly class. If the course is new it is added first (then 'name' is required).
+     * Rules: day MON..SUN, times HH:mm between 07:00 and 23:00 with end after start,
+     * a location for offline classes, and no overlap with another of the student's classes
+     * (two classes cannot happen at the same time -> ScheduleConflictException).
+     * Overlaps with other calendar activities ARE allowed; the Calendar marks them with "!".
+     */
+    public ClassSession addClass(Student s, String code, String name, String type, String day, String start,
+                                 String end, String location, String mode)
+            throws InvalidInputException, ScheduleConflictException, ArrayFullException {
+        String c = checkCode(code);
+        String t = type == null ? "" : type.trim().toUpperCase();
+        if (!TextUtil.listContains(ClassSession.TYPES, t)) {
+            throw new InvalidInputException("Class type must be Lecture, Tutorial, Lab or Other.");
+        }
+        String d = day == null ? "" : day.trim().toUpperCase();
+        if (ClassSession.dayIndex(d) == -1) {
+            throw new InvalidInputException("Day must be MON, TUE, WED, THU, FRI, SAT or SUN.");
+        }
+        if (!validTime(start) || !validTime(end)) {
+            throw new InvalidInputException("Time must look like 10:00 (24-hour clock).");
+        }
+        int sm = model.CalendarEntry.minutes(start), em = model.CalendarEntry.minutes(end);
+        if (em <= sm) {
+            throw new InvalidInputException("End time must be after start time.");
+        }
+        if (sm < 7 * 60 || em > 23 * 60) {
+            throw new InvalidInputException("Classes must be between 07:00 and 23:00.");
+        }
+        String m = "ONLINE".equalsIgnoreCase(mode) ? "ONLINE" : "OFFLINE";
+        String loc = TextUtil.optionalText("Location", location, 60);
+        if (m.equals("OFFLINE") && loc.isEmpty()) {
+            throw new InvalidInputException("Please enter the location of an offline class, e.g. DK1, FSKTM.");
+        }
+        for (int i = 0; i < classCount; i++) {
+            if (classes[i].getStudentId().equals(s.getId()) && classes[i].overlaps(d, sm, em)) {
+                throw new ScheduleConflictException("This class overlaps your " + classes[i].getCourseCode() + " "
+                    + classes[i].getTypeLabel() + " on " + d + " " + classes[i].getStart() + "–" + classes[i].getEnd() + ".");
+            }
+        }
+        if (classCount == MAX_CLASSES) {
+            throw new ArrayFullException("No more classes can be added (max " + MAX_CLASSES + ").");
+        }
+        if (indexOfCourse(s.getId(), c) == -1) {
+            if (TextUtil.isBlank(name)) {
+                throw new InvalidInputException("New course " + c + ": please enter the course name too.");
+            }
+            addCourse(s, c, name);
+        }
+        ClassSession cs = new ClassSession(String.format("K%04d", nextClassNumber), s.getId(), c, t, d,
+            start, end, loc, m);
+        nextClassNumber++;
+        classes[classCount] = cs;
+        classCount++;
+        save();
+        return cs;
+    }
+
+    private int indexOfClassId(String id) {
+        for (int i = 0; i < classCount; i++) {
+            if (classes[i].getId().equalsIgnoreCase(id == null ? "" : id.trim())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public void deleteClass(Student s, String id) throws NotFoundException, UnauthorizedException {
+        int idx = indexOfClassId(id);
+        if (idx == -1) {
+            throw new NotFoundException("No class with ID " + id + ".");
+        }
+        if (!classes[idx].getStudentId().equals(s.getId())) {
+            throw new UnauthorizedException("That class belongs to another student.");
+        }
+        removeClassAt(idx);
+        save();
+    }
+
+    private void removeClassAt(int idx) {
+        for (int i = idx; i < classCount - 1; i++) {
+            classes[i] = classes[i + 1];
+        }
+        classes[classCount - 1] = null;
+        classCount--;
+    }
+
+    /** This student's weekly classes, Monday first, then by start time (insertion sort). */
+    public ClassSession[] getClassesFor(String studentId) {
+        int n = 0;
+        for (int i = 0; i < classCount; i++) {
+            if (classes[i].getStudentId().equals(studentId)) {
+                n++;
+            }
+        }
+        ClassSession[] result = new ClassSession[n];
+        int k = 0;
+        for (int i = 0; i < classCount; i++) {
+            if (classes[i].getStudentId().equals(studentId)) {
+                result[k] = classes[i];
+                k++;
+            }
+        }
+        for (int i = 1; i < result.length; i++) {
+            ClassSession cur = result[i];
+            int j = i - 1;
+            while (j >= 0 && sortKey(result[j]) > sortKey(cur)) {
+                result[j + 1] = result[j];
+                j--;
+            }
+            result[j + 1] = cur;
+        }
+        return result;
+    }
+
+    private static int sortKey(ClassSession c) {
+        return c.getDayIndex() * 24 * 60 + c.getStartMinutes();
+    }
+
+    /**
+     * The class reminder: the class that starts within the next 15 minutes, or is running now.
+     * Returns null when there is none. (Used for "time to go to class / sign attendance".)
+     */
+    public ClassSession getClassReminder(String studentId, LocalDateTime now) {
+        int today = now.getDayOfWeek().getValue() - 1;
+        int min = now.getHour() * 60 + now.getMinute();
+        ClassSession best = null;
+        for (int i = 0; i < classCount; i++) {
+            ClassSession c = classes[i];
+            if (!c.getStudentId().equals(studentId) || c.getDayIndex() != today) {
+                continue;
+            }
+            boolean soon = min >= c.getStartMinutes() - REMIND_BEFORE_MINUTES && min < c.getEndMinutes();
+            if (soon && (best == null || c.getStartMinutes() < best.getStartMinutes())) {
+                best = c;
+            }
+        }
+        return best;
     }
 
     // ---------- assignments ----------
@@ -311,8 +486,8 @@ public class CourseManager {
 
     /**
      * Reads lines like  WIX1002|Fundamentals of Programming|Assignment 1|2026-12-05|10/12
-     * (code|course name|assignment title|due date|attended/total). The last three are optional.
-     * New courses are added, attendance is updated, new assignments are added.
+     * See importLines for the line formats (classes, assignments).
+     * New courses, classes and assignments are added.
      * Bad lines are skipped and counted, so one mistake does not stop the import.
      */
     public String importFromFile(Student s, String path) throws NotFoundException {
@@ -327,7 +502,7 @@ public class CourseManager {
      *  1. Spectrum (Moodle) calendar export (iCal, starts with BEGIN:VCALENDAR):
      *     each BEGIN:VEVENT ... END:VEVENT gives SUMMARY (title), DTSTART (date)
      *     and CATEGORIES (course); the course code like WIA1002 is taken from them.
-     *  2. Our own lines: code|course name|assignment|YYYY-MM-DD|attended/total
+     *  2. Our own lines (see importLines): classes and assignments
      */
     public String importFromText(Student s, String text) throws InvalidInputException {
         if (TextUtil.isBlank(text)) {
@@ -389,7 +564,7 @@ public class CourseManager {
                     String title = summary.replace(" is due", "").replace(" closes", "").trim();
                     if (indexOfCourse(s.getId(), code) == -1) {
                         String name = category.isEmpty() ? code : category;
-                        addCourse(s, code, name.length() > 80 ? name.substring(0, 80) : name, 0, 0);
+                        addCourse(s, code, name.length() > 80 ? name.substring(0, 80) : name);
                         newCourses++;
                     }
                     if (indexOfAssignment(s.getId(), code, title) == -1) {
@@ -402,7 +577,7 @@ public class CourseManager {
             }
         }
         return "Imported " + newCourses + " new course(s) and " + newAssignments
-            + " new assignment(s). Skipped " + skipped + " event(s) without a course code. Attendance is not in the export – please type it in.";
+            + " new assignment(s). Skipped " + skipped + " event(s) without a course code. Class times are not in the export – please add your timetable.";
     }
 
     /** First word that looks like a UM course code: 3 letters + 4 digits, e.g. WIA1002. */
@@ -425,8 +600,17 @@ public class CourseManager {
         return null;
     }
 
+    /**
+     * Our own text lines, one per line. Two kinds are understood:
+     *   class:      code|course name|type|day|start|end|location|ONLINE/OFFLINE
+     *               e.g. WIX1002|Fundamentals of Programming|Lecture|MON|10:00|12:00|DK1|OFFLINE
+     *   assignment: code|course name|assignment title|YYYY-MM-DD
+     *   course only: code|course name
+     * A line is a class line when its 4th field is a day (MON..SUN).
+     */
     private String importLines(Student s, String[] lines) {
         int newCourses = 0;
+        int newClasses = 0;
         int newAssignments = 0;
         int skipped = 0;
         for (int i = 0; i < lines.length; i++) {
@@ -435,57 +619,33 @@ public class CourseManager {
                 if (f.length < 2) {
                     throw new InvalidInputException("Line needs at least code|name");
                 }
-                boolean hasAttendance = f.length >= 5 && !TextUtil.isBlank(f[4]);
-                int attended = 0;
-                int total = 0;
-                if (hasAttendance) {
-                    int[] at = parseAttendance(f[4]);
-                    attended = at[0];
-                    total = at[1];
-                }
                 if (indexOfCourse(s.getId(), f[0]) == -1) {
-                    addCourse(s, f[0], f[1], attended, total);
+                    addCourse(s, f[0], f[1]);
                     newCourses++;
-                } else if (hasAttendance) {
-                    updateAttendance(s, f[0], attended, total);
                 }
-                if (f.length >= 4 && !TextUtil.isBlank(f[2])
+                if (f.length >= 6 && ClassSession.dayIndex(f[3]) != -1) {
+                    addClass(s, f[0], f[1], f[2], f[3], f[4], f[5], f.length > 6 ? f[6] : "",
+                        f.length > 7 ? f[7] : "OFFLINE");
+                    newClasses++;
+                } else if (f.length >= 4 && !TextUtil.isBlank(f[2])
                         && indexOfAssignment(s.getId(), f[0], f[2]) == -1) {
                     addAssignment(s, f[0], f[2], f[3]);
                     newAssignments++;
                 }
-            } catch (InvalidInputException | ArrayFullException | NotFoundException e) {
+            } catch (InvalidInputException | ArrayFullException | NotFoundException | ScheduleConflictException e) {
                 skipped++;
             }
         }
-        return "Imported " + newCourses + " new course(s) and " + newAssignments
-            + " new assignment(s). Skipped " + skipped + " bad line(s).";
-    }
-
-    /** "10/12" -> {10, 12} */
-    private int[] parseAttendance(String text) throws InvalidInputException {
-        String[] parts = text.trim().split("/");
-        try {
-            int[] result = { Integer.parseInt(parts[0].trim()), Integer.parseInt(parts[1].trim()) };
-            validateAttendance(result[0], result[1]);
-            return result;
-        } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
-            throw new InvalidInputException("Attendance must look like 10/12.");
-        }
-    }
-
-    public int countLowAttendanceAll() {
-        int n = 0;
-        for (int i = 0; i < courseCount; i++) {
-            if (courses[i].isLowAttendance()) {
-                n++;
-            }
-        }
-        return n;
+        return "Imported " + newCourses + " new course(s), " + newClasses + " class(es) and " + newAssignments
+            + " new assignment(s). Skipped " + skipped + " bad or overlapping line(s).";
     }
 
     public int getCourseCount() {
         return courseCount;
+    }
+
+    public int getClassCount() {
+        return classCount;
     }
 
     public int getAssignmentCount() {

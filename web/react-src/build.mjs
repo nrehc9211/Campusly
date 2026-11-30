@@ -1,0 +1,25 @@
+// Bundles src/main.jsx (React + motion + three.js + our components) into ../dist.
+// Run: npm run build   (or: npm run watch while developing)
+import * as esbuild from 'esbuild';
+
+const options = {
+  entryPoints: ['src/main.jsx'],
+  bundle: true,
+  format: 'esm',
+  minify: true,
+  sourcemap: false,
+  jsx: 'automatic',
+  loader: { '.js': 'jsx', '.jsx': 'jsx' },
+  define: { 'process.env.NODE_ENV': '"production"' },
+  target: ['es2020'],
+  outfile: '../dist/campusly-react.js',
+  external: ['buffer'],   // docx only needs Node's buffer for images in Node; never used in the browser
+  logLevel: 'info'
+};
+
+if (process.argv.includes('--watch')) {
+  const ctx = await esbuild.context(options);
+  await ctx.watch();
+} else {
+  await esbuild.build(options);
+}

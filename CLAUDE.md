@@ -143,7 +143,7 @@ Passwords are stored in plain text for the assignment only; state this in the RE
 - Backend + JDK HttpServer + web GUI (web/index.html, app.css, app.js) are built and tested (test/BackendTest.java: 81 passed). ConsoleDemo was removed. Run with run.bat → http://localhost:8080.
 - The plan being followed is `plan 20261126 build.md`; Figma review notes are in the `figma prompt *.md` files.
 - Still to do: real ILMU key test, replace `[SAMPLE]` answers in campus_info.txt with official UM text, report and video.
-- Next steps are in `plan 0311pm 20261125 plus AI.md`: read it first. The AI provider is ILMU (OpenAI-compatible), not Gemini.
+- Backend reference: `backend detail.md` (renamed from `plan 0311pm 20261125 plus AI.md` on 2026-11-28). Its section A is the current backend (data files, API key/config, AI, endpoints). UI reference: `ui ux design prompt.md`. Whenever the UI/UX design changes, update `backend detail.md` (section B log). The AI provider is ILMU (OpenAI-compatible), not Gemini.
 - Decision 2026-11-25: **no daily AI request limit** (overrides "Max N AI requests per user per day" in section 5). Keep the code but set `AI_DAILY_LIMIT=0` (0 = unlimited).
 - Decisions 2026-11-25: calendar feature, team confirmed by host, user-added competitions (events.txt), `ScheduleConflictException`. Details are in the plan file.
 - Talk to the user in Chinese and explain the code after each change.

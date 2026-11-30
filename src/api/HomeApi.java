@@ -6,7 +6,6 @@ import exception.NoInfoFoundException;
 import model.AIResult;
 import model.Assignment;
 import model.ChatMessage;
-import model.Course;
 import model.Post;
 import model.Student;
 import model.User;
@@ -70,11 +69,6 @@ public class HomeApi extends ApiHandler {
         for (int i = 0; i < soon.length; i++) {
             si[i] = soon[i].toJson();
         }
-        Course[] low = hub.courses.getLowAttendanceCourses(s.getId());
-        String[] li = new String[low.length];
-        for (int i = 0; i < low.length; i++) {
-            li[i] = low[i].toJson();
-        }
         Post[] latest = hub.posts.search("ALL", "");
         Post[] top = new Post[Math.min(4, latest.length)];
         for (int i = 0; i < top.length; i++) {
@@ -86,7 +80,8 @@ public class HomeApi extends ApiHandler {
             ev3[i] = ev[i];
         }
         return okJson().putRaw("deadlines", JsonBuilder.array(si, si.length))
-            .putRaw("lowAttendance", JsonBuilder.array(li, li.length))
+            .putRaw("reminder", new StudyApi(hub).reminderJson(s))            // class starting soon, or null
+            .put("classCount", hub.courses.getClassesFor(s.getId()).length)
             .put("pendingRequests", hub.teams.countPendingForHost(s.getId()))
             .put("myPosts", hub.posts.getPostsByOwner(s.getId()).length)
             .put("openTeams", hub.posts.countByType("TEAM", true))

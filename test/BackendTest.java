@@ -103,8 +103,15 @@ public class BackendTest {
         expect("end before start", InvalidInputException.class, () -> hub.calendar.addActivity(tan, "Gym", d, "20:00", "19:00", "BUSY", "NONE", ""));
         expect("bad time", InvalidInputException.class, () -> hub.calendar.addActivity(tan, "Gym", d, "7pm", "8pm", "BUSY", "NONE", ""));
         CalendarEntry gym = hub.calendar.addActivity(tan, "Gym", d, "18:00", "20:00", "BUSY", "WEEKLY", "");
-        expect("overlap", ScheduleConflictException.class, () -> hub.calendar.addActivity(tan, "Club", d, "19:00", "21:00", "BUSY", "NONE", ""));
-        expect("overlap next week (repeat)", ScheduleConflictException.class, () -> hub.calendar.addActivity(tan, "Club", week.plusDays(9).toString(), "19:30", "20:30", "BUSY", "NONE", ""));
+        CalendarEntry club = hub.calendar.addActivity(tan, "Club", d, "19:00", "21:00", "BUSY", "NONE", "");   // overlaps are allowed now
+        check("overlap saved but reported", hub.calendar.getLastOverlap().startsWith("Gym"));
+        hub.calendar.addActivity(tan, "Reading", week.plusDays(9).toString(), "19:30", "20:30", "BUSY", "NONE", "");
+        check("overlap with weekly repeat reported", hub.calendar.getLastOverlap().startsWith("Gym"));
+        CalendarEntry[] tanWeek = hub.calendar.getWeek(tan.getId(), true, week);
+        int marked = 0;
+        for (CalendarEntry c : tanWeek) if (!c.getOverlapNote().isEmpty()) marked++;
+        check("both overlapping entries get a ! note", marked >= 2);
+        hub.calendar.deleteActivity(tan, club.getId());
         expect("edit someone else's", UnauthorizedException.class, () -> hub.calendar.deleteActivity(ali, gym.getId()));
         check("others only see Busy", gym.getTitleFor(ali.getId()).equals("Busy") && gym.getTitleFor(tan.getId()).equals("Gym"));
         CalendarEntry pub = hub.calendar.addActivity(tan, "Open coding night", week.plusDays(4).toString(), "19:00", "21:00", "PUBLIC", "NONE", "");
@@ -134,7 +141,24 @@ public class BackendTest {
         String msg = hub.courses.importFromText(tan, ics);
         check("ics import: 1 course, 1 assignment, 1 skipped", msg.contains("1 new course") && msg.contains("1 new assignment") && msg.contains("Skipped 1"));
         expect("empty import", InvalidInputException.class, () -> hub.courses.importFromText(tan, "  "));
-        expect("attended > total", InvalidInputException.class, () -> hub.courses.addCourse(tan, "WIA2001", "DB", 5, 3));
+        String lines = "WIA2001|Database|Lecture|MON|09:00|11:00|DK3|OFFLINE\nWIA2001|Database|Assignment 1|2026-12-20";
+        String msg2 = hub.courses.importFromText(tan, lines);
+        check("line import: class + assignment", msg2.contains("1 class") && msg2.contains("1 new assignment"));
+
+        System.out.println("== weekly class timetable ==");
+        expect("offline class needs location", InvalidInputException.class, () -> hub.courses.addClass(tan, "WIA1002", "DS", "LECTURE", "TUE", "10:00", "12:00", "", "OFFLINE"));
+        expect("bad day", InvalidInputException.class, () -> hub.courses.addClass(tan, "WIA1002", "DS", "LECTURE", "XYZ", "10:00", "12:00", "DK1", "OFFLINE"));
+        expect("class before 07:00", InvalidInputException.class, () -> hub.courses.addClass(tan, "WIA1002", "DS", "LECTURE", "TUE", "06:00", "08:00", "DK1", "OFFLINE"));
+        expect("new course needs a name", InvalidInputException.class, () -> hub.courses.addClass(tan, "WIX9999", "", "LAB", "TUE", "10:00", "12:00", "DK1", "OFFLINE"));
+        ClassSession online = hub.courses.addClass(tan, "WIA1002", "Data Structures", "TUTORIAL", "TUE", "10:00", "11:00", "", "ONLINE");
+        expect("class vs class overlap", ScheduleConflictException.class, () -> hub.courses.addClass(tan, "WIX1002", "FOP", "LECTURE", "MON", "10:00", "12:00", "DK1", "OFFLINE"));
+        boolean classInCal = false;
+        for (CalendarEntry c : hub.calendar.getWeek(tan.getId(), true, week)) classInCal |= c.getType().equals("CLASS") && c.getTitle().startsWith("WIA1002 Tutorial");
+        check("class shows in the calendar (ClassEntry)", classInCal);
+        check("class makes the person busy for teams", hub.availability.busyGrid(tan.getId(), week)[1][4]);   // Tue 10:00
+        check("reminder 10 min before class", hub.courses.getClassReminder(tan.getId(), week.plusDays(1).atTime(9, 50)) != null);
+        check("no reminder at 08:00", hub.courses.getClassReminder(tan.getId(), week.plusDays(1).atTime(8, 0)) == null);
+        expect("delete someone else's class", UnauthorizedException.class, () -> hub.courses.deleteClass(ali, online.getId()));
 
         System.out.println("== AI features (no key -> fallback) ==");
         expect("AIHelper without key", AIServiceException.class, () -> hub.ai.ask("hi"));
@@ -148,7 +172,24 @@ public class BackendTest {
         check("deadline question uses own Spectrum", dl.getText().contains("Lab 9"));
         check("no daily limit (0)", hub.guard.remainingToday(ali) == -1);
         expect("planner without deadlines", NoInfoFoundException.class, () -> hub.planner.plan(mei));
-        expect("resume without info", NotFoundException.class, () -> hub.resumeBuilder.generate(mei));
+        expect("resume not saved yet", NotFoundException.class, () -> hub.resumes.getResume(mei.getId()));
+        AIResult pol = hub.resumeBuilder.polish(mei, "i was responsible for the club website.", "Member at Coding Club");
+        check("bullet tidied by Java when AI is off", !pol.isFromAI() && pol.getText().equals("Was responsible for the club website"));
+        expect("empty bullet", InvalidInputException.class, () -> hub.resumeBuilder.polish(mei, " ", ""));
+
+        System.out.println("== Harvard résumé ==");
+        expect("bad date", InvalidInputException.class, () -> hub.resumes.saveResume(mei, "CONTACT|Mei|mei.lim@gmail.com||||\nEXP|Shop|Cashier|||2024-13||"));
+        expect("no contact line", InvalidInputException.class, () -> hub.resumes.saveResume(mei, "EDU|UM|CS|||||"));
+        Resume rs = hub.resumes.saveResume(mei, "CONTACT|Mei Lim|mei.lim@gmail.com|+60 12-111 2222|KL|linkedin.com/in/mei|\n"
+            + "EXP|Coding Club||KL||2025-01|2024-06|Responsible for the website\\nBuilt the club page.\n"
+            + "SKILL|Languages|Java, Python");
+        String all = String.join("\n", rs.check());
+        check("check: missing education is an error", all.contains("error|Education|"));
+        check("check: missing role is an error", all.contains("Add your role"));
+        check("check: end before start", all.contains("end date is before"));
+        check("check: weak wording warning", all.contains("starts with"));
+        check("check: mixed full stops", all.contains("full stop"));
+        check("polymorphism: entries know their section", rs.getEntry(0).getSectionTitle().equals("EXPERIENCE") && rs.getEntry(1).getKind().equals("SKILL"));
 
         System.out.println("== chat history ==");
         hub.chat.add(ali.getId(), "USER", "hello");
