@@ -4,6 +4,8 @@
  * Java backend with fetch("/api/<group>/<action>") and the JSON answer is shown.
  * If Java throws one of our custom exceptions, the answer is {ok:false,type,error}
  * and the page shows the exception name and message in a red box.
+ * Public pages (Welcome, Log in, Create account) are React pages from dist/campusly-react.js
+ * (sources in web/react-src); everything after log in is this file + galaxy.js (galaxy hub theme).
  */
 'use strict';
 
@@ -73,6 +75,7 @@ const I = {
   cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   resume: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6M9 17h4"/>',
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -82,22 +85,33 @@ const I = {
   book: '<path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/>',
   flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
   doc: '<path d="M6 3h9l4 4v14H6z"/>',
-  log: '<path d="M4 6h16M4 12h10M4 18h7"/>'
+  log: '<path d="M4 6h16M4 12h10M4 18h7"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1V4a1.5 1.5 0 0 1 3 0v7m0-5.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15c0 4-3 7-7 7h-1.5c-2.5 0-4-1-5.5-3L4 15.5a1.6 1.6 0 0 1 2.5-2L8 15"/>',
+  radio: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5"/>',
+  up: '<path d="M7 17 17 7M8 7h9v9"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>'
 };
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k] || ''}</svg>`;
 
-/* ================= theme ================= */
-function applyTheme() {
-  let t = 'light';
-  try { t = localStorage.getItem('campusly-theme') || 'light'; } catch (e) { /* private mode */ }
-  document.documentElement.setAttribute('data-theme', t);
+/* ================= sectors (accent colour + label for each page) ================= */
+document.documentElement.setAttribute('data-theme', 'dark');   // the galaxy theme is dark only
+const HUB = { navKey: 'dashboard', code: 'SECTOR-00 // THE GALAXY HUB', label: 'SECTOR-00: THE GALAXY HUB', accent: '#00F0FF' };
+const destByKey = k => DESTINATIONS.find(d => d.navKey === k);
+function sectorFor(navKey) {
+  const d = destByKey(navKey);
+  if (d) return { code: d.code, label: `${d.n === 'NAV' ? 'NAV' : 'SECTOR-' + d.n}: ${d.name.toUpperCase()}`, accent: d.accent };
+  if (navKey === 'profile') return { code: 'PILOT LOG // PROFILE & SETTINGS', label: 'PILOT PROFILE', accent: '#00F0FF' };
+  if (navKey && navKey.startsWith('admin')) return { code: 'COMMAND DECK // ADMIN', label: 'COMMAND DECK', accent: '#E0AAFF' };
+  return HUB;
 }
-function toggleTheme() {
-  const now = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  try { localStorage.setItem('campusly-theme', now); } catch (e) { /* ignore */ }
-  applyTheme(); renderShellBits();
+let SECTOR = HUB;
+function setSector(navKey) {
+  SECTOR = sectorFor(navKey);
+  document.body.style.setProperty('--accent', SECTOR.accent);
+  Galaxy.setAccent(SECTOR.accent);
 }
-applyTheme();
 
 /* ================= overlays ================= */
 function modal(html, onMount) {
@@ -140,18 +154,21 @@ async function route() {
   const hash = location.hash.replace(/^#\/?/, '') || '';
   const parts = hash.split('/');
   $$('.panel, .panel-back, .backdrop, .user-menu').forEach(x => x.remove());   // close overlays when the page changes
+  Galaxy.detach(); Galaxy.setMode('ambient'); Galaxy.setPov('3rd'); setSector(null);
   if (ME === null) { try { await loadMe(); } catch (e) { /* server down: shown by api() */ } }
   const publicPages = { '': pageWelcome, welcome: pageWelcome, login: pageLogin, signup: pageSignup };
   if (!ME) {
-    (publicPages[parts[0]] || pageLogin)();
+    (publicPages[parts[0]] || pageLogin)(parts[1]);
     return;
   }
+  unmountReact();   // leaving the public React pages
+  ensureAppBg();    // Welcome-style starfield behind every logged-in page
   if (publicPages[parts[0]] !== undefined) { location.hash = ME.role === 'ADMIN' ? '#/admin/overview' : '#/dashboard'; return; }
   pageSearch = null;
   if (ME.role === 'ADMIN') {
     const page = { overview: adminOverview, posts: adminPosts, users: adminUsers, faq: adminFaq, competitions: adminCompetitions, report: adminReport, ailog: adminAiLog }[parts[1]];
     if (parts[0] !== 'admin' || !page) { location.hash = '#/admin/overview'; return; }
-    shell('admin/' + parts[1]); await page();
+    setSector('admin'); shell('admin/' + parts[1]); await page();
     return;
   }
   const pages = {
@@ -164,50 +181,42 @@ async function route() {
   const fn = pages[parts[0]];
   if (!fn) { location.hash = '#/dashboard'; return; }
   const navKey = { team: 'teams', planner: 'spectrum', profile: 'profile' }[parts[0]] || parts[0];
-  shell(navKey);
+  setSector(navKey); shell(navKey);
   try { await fn(); } catch (e) { $('#main').innerHTML = errorHtml(e); }
 }
 window.addEventListener('hashchange', route);
 
-/* ================= shell (sidebar + top bar) ================= */
+/* ================= shell (top bar + tether rail) ================= */
+let POV = '3rd';   // hub camera: '3rd' overview or '1st' person hand
+function dockHtml(active, admin) {
+  if (admin) {
+    return `<a class="lbl on" href="#/admin/overview">${icon('compass')}<span>COMMAND DECK</span></a>` +
+      adminNav.map(([k, label]) => `<a class="item ${active === k ? 'on' : ''}" href="#/${k}" style="--c:#E0AAFF"><i></i>${label}</a>`).join('');
+  }
+  return `<a class="lbl ${active === 'dashboard' ? 'on' : ''}" href="#/dashboard" title="Back to the galaxy hub">${icon('compass')}<span>${active === 'dashboard' ? 'TETHER RAIL' : 'GALAXY HUB'}</span></a>` +
+    DESTINATIONS.map(d => `<a class="item ${active === d.navKey ? 'on' : ''}" href="${d.route}" data-id="${d.id}" style="--c:${d.accent}"><i></i>${d.name}</a>`).join('');
+}
 function shell(active) {
   const admin = ME.role === 'ADMIN';
-  const nav = admin ? adminNav : studentNav;
+  const hub = active === 'dashboard';
   $('#app').innerHTML = `
-  <div class="shell">
-    <aside class="sidebar">
-      <div class="brand">campusly</div>
-      <div class="brand-sub">${admin ? 'ADMIN PANEL' : 'STUDENT SERVICE HUB'}</div>
-      <div class="nav-label">WORKSPACE</div>
-      <nav class="nav">${nav.map(([k, label, ic]) => `<a href="#/${k}" class="${active === k ? 'active' : ''}">${icon(ic)}${label}</a>`).join('')}</nav>
-      <div class="spacer"></div>
-      ${admin ? '' : (ME.profileComplete ? '' : `<div class="promo"><b>Make room for possibility.</b><span class="muted small">Add your skills to find a better-fitting team.</span><br><a href="#/profile" class="small">Complete profile →</a></div>`)}
-      <nav class="nav">${admin ? `<a href="#" id="logout-side">${icon('user')}Log out</a>` : `<a href="#/profile" class="${active === 'profile' ? 'active' : ''}">${icon('user')}Settings &amp; profile</a>`}</nav>
-    </aside>
-    <div>
-      <header class="topbar">
-        <label class="search">${icon('search')}<input id="top-search" placeholder="Search this page…" aria-label="Search this page"></label>
-        <div class="grow"></div>
-        <button class="theme-btn" id="theme-btn"></button>
-        <button class="user-btn" id="user-btn">${icon('user')}<b>${esc(ME.displayName)}</b>${admin ? ' <span class="badge OPEN">Admin</span>' : ''} ⌄</button>
-      </header>
-      <main class="main" id="main"><div class="empty">Loading…</div></main>
-      <footer class="footer"><span>© 2026 Campusly · Made for student life</span><span>Community guidelines · Privacy · Help</span></footer>
-    </div>
-  </div>
-  ${admin ? '' : `<button class="fab" id="fab">${icon('spark').replace('<svg', '<svg width="18" height="18"')}Ask Campus AI</button>`}`;
-  renderShellBits();
-  $('#theme-btn').onclick = toggleTheme;
+  <header class="topbar">
+    <a class="brand" href="${admin ? '#/admin/overview' : '#/dashboard'}"><span class="dot"></span><b>campusly</b><span class="sector">// ${esc(SECTOR.label)}</span></a>
+    <div class="grow"></div>
+    ${hub ? `<div class="pov" role="group" aria-label="Camera">
+        <button data-pov="3rd" class="${POV === '3rd' ? 'on' : ''}">${icon('eye')}<span>3rd-person overview</span></button>
+        <button data-pov="1st" class="${POV === '1st' ? 'on first' : ''}">${icon('hand')}<span>1st-person POV hand</span></button></div>`
+      : `<label class="search">${icon('search')}<input id="top-search" placeholder="SEARCH THIS PAGE…" aria-label="Search this page"></label>`}
+    <button class="user-btn" id="user-btn">${icon('user')}<span class="nm"><b>${esc(ME.displayName)}</b>${admin ? ' · Admin' : ''}</span> ⌄</button>
+  </header>
+  <main class="main ${hub ? 'hub-main' : ''}" id="main"><div class="empty">LOADING…</div></main>
+  <nav class="dock hub-ui-dock" id="dock" aria-label="Portals">${dockHtml(active, admin)}</nav>
+  ${admin || hub || active === 'assistant' ? '' : `<button class="fab" id="fab">${icon('spark').replace('<svg', '<svg width="16" height="16"')}Ask the Oracle</button>`}`;
   $('#user-btn').onclick = userMenu;
   const s = $('#top-search');
-  s.addEventListener('keydown', e => { if (e.key === 'Enter') { if (pageSearch) pageSearch(s.value); else toast('This page has no search.'); } });
+  if (s) s.addEventListener('keydown', e => { if (e.key === 'Enter') { if (pageSearch) pageSearch(s.value); else toast('This page has no search.'); } });
   if ($('#fab')) $('#fab').onclick = toggleChatPopup;
-  if ($('#logout-side')) $('#logout-side').onclick = e => { e.preventDefault(); logout(); };
-}
-function renderShellBits() {
-  const b = $('#theme-btn'); if (!b) return;
-  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-  b.innerHTML = `${icon(dark ? 'moon' : 'sun').replace('<svg', '<svg width="18" height="18"')}${dark ? 'Dark' : 'Light'}`;
+  $$('.pov button').forEach(b => b.onclick = () => { POV = b.dataset.pov; Galaxy.setPov(POV); $$('.pov button').forEach(x => x.classList.toggle('on', x === b)); $$('.pov button').forEach(x => x.classList.toggle('first', x === b && POV === '1st')); renderHud(); });
 }
 function userMenu() {
   const old = $('.user-menu'); if (old) { old.remove(); return; }
@@ -221,85 +230,123 @@ function userMenu() {
 async function logout() { await api('auth/logout', {}); ME = null; $$('.user-menu, .chatpop').forEach(x => x.remove()); location.hash = '#/login'; route(); }
 function main() { return $('#main'); }
 function head(eyebrow, title, sub, right = '') {
-  return `<div class="page-head"><div>${eyebrow ? `<div class="eyebrow">${esc(eyebrow)}</div>` : ''}<h1>${esc(title)}</h1>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div><div class="row">${right}</div></div>`;
+  return `<div class="page-head"><div><div class="eyebrow">${icon('compass')}${esc(eyebrow || SECTOR.code)}</div><h1>${esc(title)}</h1>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div><div class="row">${right}</div></div>`;
 }
 
-/* ================= public pages ================= */
-function authFrame(inner) {
-  $('#app').innerHTML = `<div class="auth-top"><div class="brand">campusly</div>
-    <div class="row"><button class="theme-btn" id="theme-btn"></button><a class="btn" href="#/login">Log in</a><a class="btn primary" href="#/signup">Get started →</a></div></div>${inner}`;
-  renderShellBits(); $('#theme-btn').onclick = toggleTheme;
+/* ================= public pages (v3 galaxy, React) =================
+ * Welcome, Log in and Create account are React pages bundled in dist/campusly-react.js
+ * (sources in web/react-src). They still send everything to Java through api().
+ */
+let RX = null;          // the mounted React page { kind, render, unmount }
+let RX_MOD = null;      // the loaded bundle
+const RX_TS = Date.now();   // cache-buster, so a rebuilt bundle is always picked up
+async function reactPage(kind, props) {
+  dropAppBg();   // the public pages have their own galaxy
+  document.body.classList.add('space');
+  if ($('#app-css')) $('#app-css').media = 'not all';
+  if (RX && RX.kind === kind) { RX.render(props); return; }   // same page type: update in place (keeps the card / galaxy)
+  unmountReact();
+  document.body.classList.add('space');
+  const appCss = $('#app-css'); if (appCss) appCss.media = 'not all';   // the app's galaxy CSS is not used on the React pages
+  $('#app').innerHTML = '<div id="react-root"></div>';
+  if (!$('#rx-css')) { const l = document.createElement('link'); l.id = 'rx-css'; l.rel = 'stylesheet'; l.href = 'dist/campusly-react.css?t=' + RX_TS; document.head.appendChild(l); }
+  try { RX_MOD = RX_MOD || await import('./dist/campusly-react.js?t=' + RX_TS); }
+  catch (e) { $('#app').innerHTML = errorHtml({ type: 'LoadError', message: 'Could not load the page bundle (dist/campusly-react.js).' }); return; }
+  RX = RX_MOD.mount($('#react-root'), kind, props);
 }
-function pageWelcome() {
-  authFrame(`<div class="auth-wrap"><div class="hero"><div class="eyebrow">A little help. A lot of possibility.</div>
-    <h1>Your campus. Connected.</h1><p>Find teammates, get lost things back, pass on what you no longer need, keep up with Spectrum deadlines and ask the campus assistant – all in one place.</p>
-    <div class="row" style="margin-top:20px"><a class="btn primary" href="#/signup">Get started — it’s free →</a><a class="btn" href="#/login">Log in</a></div></div>
-    <div class="card soft"><h2>Built around your campus.</h2><p class="muted">One community. More ways to connect.</p></div></div>
-    <div class="feature-grid">
-      ${[['01', 'Find your team', 'Meet people who complement your skills.'], ['02', 'Lost? Let’s find it.', 'Reconnect with the things that matter.'], ['03', 'Pass it on', 'Buy and sell, right here on campus.'], ['04', 'Make your next move', 'Turn your experience into a résumé.']]
-      .map(([n, t, s]) => `<div class="card"><b>${n}</b><h3>${t}</h3><p class="muted">${s}</p></div>`).join('')}
-    </div>`);
+let APP_BG = null;   // the starfield background of the logged-in pages
+async function ensureAppBg() {
+  if (APP_BG) return;
+  APP_BG = 'loading';
+  try { RX_MOD = RX_MOD || await import('./dist/campusly-react.js?t=' + RX_TS); }
+  catch (e) { APP_BG = null; return; }   // no bundle: galaxy.js alone still draws stars
+  if (APP_BG !== 'loading' || !$('#app-bg')) return;   // left the app while loading
+  APP_BG = RX_MOD.mountBackground($('#app-bg'));
 }
-function pageLogin() {
-  authFrame(`<div class="auth-wrap"><div class="hero"><div class="eyebrow">Student life, a little more connected.</div><h1>Good to see you again.</h1><p>Log in to your student service hub.</p></div>
-    <div class="card"><div class="eyebrow">Welcome back</div><h2>Log in</h2>
-    <form id="f"><div class="field"><label>Email or student ID</label><input name="login" autocomplete="username" required></div>
-    <div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div>
-    <div id="err"></div><button class="btn primary block">Log in →</button></form>
-    <p class="small muted" style="margin-top:12px">Demo project – passwords are stored in plain text. Do not use your real UM password.</p>
-    <p class="small">New here? <a href="#/signup">Create an account</a></p></div></div>`);
-  $('#f').onsubmit = async e => {
-    e.preventDefault();
-    try { const j = await api('auth/login', formObj(e.target)); ME = j.user; await loadMe(); location.hash = ME.role === 'ADMIN' ? '#/admin/overview' : '#/dashboard'; }
-    catch (err) { showError(err, $('#err')); }
-  };
+function dropAppBg() { if (APP_BG && APP_BG !== 'loading') APP_BG.unmount(); APP_BG = null; }
+function unmountReact() {
+  if (RX) { RX.unmount(); RX = null; }
+  document.body.classList.remove('space');
+  const rx = $('#rx-css'); if (rx) rx.remove();                      // React page CSS only while those pages are open
+  const appCss = $('#app-css'); if (appCss) appCss.media = 'all';
 }
-function pageSignup() {
-  authFrame(`<div class="auth-wrap"><div class="hero"><div class="eyebrow">Join the community</div><h1>Make yourself at home.</h1><p>Create your account with any email. You can add your student ID, skills and availability in your profile afterwards.</p></div>
-    <div class="card"><h2>Create account</h2>
-    <form id="f"><div class="field"><label>Email</label><input name="email" type="email" required><span class="hint">Any valid email works, e.g. name@siswa.um.edu.my or name@gmail.com.</span></div>
-    <div class="field"><label>Password</label><input name="password" type="password" minlength="6" required></div>
-    <div class="field"><label>Confirm password</label><input name="confirm" type="password" required></div>
-    <div id="code-area" class="hidden"><div class="field"><label>Email verification code</label><input name="code" inputmode="numeric" maxlength="6" placeholder="6-digit code"></div>
-      <div class="info" id="code-note"></div></div>
-    <div id="err"></div>
-    <div class="row"><button type="button" class="btn" id="send">Send code</button><button class="btn primary" id="verify" disabled>Verify &amp; create account →</button></div></form>
-    <p class="small muted" style="margin-top:12px">Demo project – do not use your real UM password.</p>
-    <p class="small">Already a member? <a href="#/login">Log in</a></p></div></div>`);
-  let timer = null;
-  $('#send').onclick = async () => {
-    try {
-      const j = await api('auth/sendcode', formObj($('#f')));
-      $('#code-area').classList.remove('hidden'); $('#verify').disabled = false; $('#err').innerHTML = '';
-      let left = 300;
-      const tick = () => { $('#code-note').innerHTML = `We sent a 6-digit code to <b>${esc($('#f').email.value)}</b>. Code expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}.<br><span class="small">(Demo: no real email is sent – the code is in output/otp_outbox.txt. Demo code: <b>${j.demoCode}</b>)</span>`; if (left-- <= 0) clearInterval(timer); };
-      clearInterval(timer); tick(); timer = setInterval(tick, 1000);
-      $('#send').textContent = 'Resend code';
-    } catch (err) { showError(err, $('#err')); }
-  };
-  $('#f').onsubmit = async e => {
-    e.preventDefault();
-    try { await api('auth/verify', formObj(e.target)); clearInterval(timer); await loadMe(); toast('Account created!'); location.hash = '#/profile'; }
-    catch (err) { showError(err, $('#err')); }
-  };
+const goHash = h => { location.hash = h; };
+function pageWelcome(section) {
+  reactPage('welcome', { section: section || '', go: goHash, toast });
 }
+async function afterLogin() { await loadMe(); location.hash = ME.role === 'ADMIN' ? '#/admin/overview' : '#/dashboard'; }
+async function afterSignup() { await loadMe(); toast('Account created!'); location.hash = '#/profile'; }
+function pageLogin() { reactPage('auth', { mode: 'login', api, onLoggedIn: afterLogin, onSignedUp: afterSignup, go: goHash }); }
+function pageSignup() { reactPage('auth', { mode: 'signup', api, onLoggedIn: afterLogin, onSignedUp: afterSignup, go: goHash }); }
 
-/* ================= dashboard ================= */
+/* ================= galaxy hub (the dashboard) ================= */
+function renderHud() {
+  const box = $('#hud'); if (!box) return;
+  const a = Galaxy.byId(Galaxy.activeId());
+  if (!a) { box.innerHTML = ''; return; }
+  const locked = Galaxy.state.selectedId === a.id;
+  box.innerHTML = `<div class="hud hub-ui" style="--c:${a.accent}">
+    <div class="code"><span>${esc(a.code)}</span>${locked ? `<button class="x" id="hud-x" title="Release tether" aria-label="Release tether">${icon('x')}</button>` : ''}</div>
+    <h2>${esc(a.name)}</h2><div class="feat">${esc(a.feature)}</div>
+    <p>${esc(a.summary)}</p>
+    <div class="tele">${icon('radio')}${esc(a.telemetry)}</div>
+    <button class="go" id="hud-go">${icon('spark')}${locked ? 'Tether locked // enter portal' : 'Lock tether &amp; connect'}${icon('up')}</button></div>`;
+  $('#hud-go').onclick = () => { if (locked) Galaxy.enter(a.id); else Galaxy.select(a.id); };
+  if ($('#hud-x')) $('#hud-x').onclick = () => Galaxy.select(null);
+}
+Galaxy.onChange(renderHud);
+Galaxy.onEnter(d => { location.hash = d.route; });
+
+function setTelemetry(id, text) { const d = Galaxy.byId(id); if (d) d.telemetry = text; }
 async function pageDashboard() {
-  const d = await api('home/dashboard');
-  main().innerHTML = `${head('Your campus, at a glance', 'A little help for your next big thing.', `Welcome back, ${ME.displayName}. What would you like to do today?`)}
-  ${ME.profileComplete ? '' : `<div class="warn">Your profile is ${ME.profilePercent}% complete. <a href="#/profile">Add your name, student ID, skills and availability</a> to host or join a team.</div>`}
-  <div class="grid three">
-    <div class="card"><h3>Deadlines in the next 7 days</h3>${d.deadlines.length ? d.deadlines.map(a => `<div class="row between" style="margin-top:10px"><span><b>${esc(a.courseCode)}</b> ${esc(a.title)}</span>${dueChip(a)}</div>`).join('') : '<p class="muted">Nothing due. 🎉</p>'}<a class="small" href="#/spectrum">Open Spectrum courses →</a></div>
-    <div class="card"><h3>Attendance warning</h3>${d.lowAttendance.length ? d.lowAttendance.map(c => `<div style="margin-top:10px"><b>${esc(c.code)}</b> ${esc(c.name)}<div class="progress low"><div style="width:${c.percent}%"></div></div><span class="small" style="color:var(--red)">${c.attended}/${c.total} classes (${c.percent}%) – below 80%</span></div>`).join('') : '<p class="muted">All courses are at 80% or above.</p>'}</div>
-    <div class="card"><h3>Pending requests for my teams</h3><div class="price" style="margin:8px 0">${d.pendingRequests}</div><p class="muted small">${d.openTeams} open teams · ${d.itemsForSale} items for sale · ${d.myPosts} posts by you</p><a class="small" href="#/teams">Go to Teammate finder →</a></div>
-  </div>
-  <div class="section-title"><h2>Happening around campus</h2></div>
-  <div class="grid two">
-    <div class="card"><h3>Upcoming competitions</h3>${d.events.map(ev => `<div class="row between" style="margin-top:10px"><span><b>${esc(ev.name)}</b><br><span class="small muted">${fmtDate(ev.date)} · ${esc(ev.organiser)}</span></span>${ev.verified ? badge('VERIFIED', 'Verified') : badge('UNVERIFIED', 'Unverified')}</div>`).join('') || '<p class="muted">No upcoming competitions.</p>'}
-      <a class="btn small primary" style="margin-top:14px" href="#/teams">Find a team →</a></div>
-    <div class="card"><h3>Latest posts</h3>${d.latest.map(p => `<div class="row between" style="margin-top:10px"><span>${badge(p.type)} <b>${esc(p.title)}</b></span><a class="small" href="#/${p.type === 'TEAM' ? 'team' : p.type === 'SALE' ? 'market' : 'lost'}/${p.id}">View →</a></div>`).join('')}</div>
-  </div>`;
+  const m = main();
+  m.innerHTML = `<div class="hub-hero">
+      <div class="eyebrow">${icon('compass')}${POV === '3rd' ? 'Galactic hub // hover or select any celestial portal' : '1st-person neural link // aim fingertip at a universe'}</div>
+      ${POV === '3rd' ? '<h1>Big campus.<br><span>Closer connections.</span></h1>' : '<h1 class="tac">Reach out &amp; lock a portal.</h1>'}
+      <div class="hello">Welcome back, ${esc(ME.displayName)} · click a portal to lock · click again to enter</div></div>
+    <div id="hud"></div><div class="brief hub-ui" id="brief"><h4>Mission brief</h4><div class="ln">SCANNING CAMPUS…</div></div>`;
+  Galaxy.attach(m); Galaxy.setMode('hub'); Galaxy.setPov(POV);
+  // the dock doubles as a remote control: hover = aim the tether, click = lock, click again = enter
+  $$('#dock a.item').forEach(a => {
+    a.onmouseenter = () => Galaxy.hover(a.dataset.id); a.onmouseleave = () => Galaxy.hover(null);
+    a.onclick = e => { e.preventDefault(); if (Galaxy.state.selectedId === a.dataset.id) Galaxy.enter(a.dataset.id); else Galaxy.select(a.dataset.id); };
+  });
+  // POV buttons re-draw the hero text
+  $$('.pov button').forEach(b => b.addEventListener('click', pageDashboardHero));
+  setTelemetry('ai', AI_ON ? 'CORE INTELLIGENCE • ONLINE' : 'CORE INTELLIGENCE • OFFLINE MODE (CAMPUS DATA ONLY)');
+  setTelemetry('resume', `PROFILE ${ME.profilePercent}% ILLUMINATED`);
+  const [dash, lost, spec] = await Promise.allSettled([
+    api('home/dashboard'), api('lost/list?q=&location=&status=OPEN&kind=ALL&mine=false'), api('spectrum/all')]);
+  if (!$('#brief')) return;   // user already left the hub
+  const lines = [];
+  if (dash.status === 'fulfilled') {
+    const d = dash.value;
+    setTelemetry('teammates', `${d.openTeams} OPEN TEAMS • ${d.pendingRequests} PENDING REQUESTS`);
+    setTelemetry('marketplace', `${d.itemsForSale} ORBITING LISTINGS • ${d.myPosts} POSTS BY YOU`);
+    const next = d.deadlines.filter(a => !a.done)[0];
+    setTelemetry('calendar', next ? `NEXT DUE: ${next.courseCode} • ${next.daysLeft < 0 ? 'OVERDUE' : next.daysLeft === 0 ? 'TODAY' : 'IN ' + next.daysLeft + 'D'}` : 'NO DEADLINES IN 7 DAYS');
+    if (!ME.profileComplete) lines.push(`<div class="ln alert"><b>!</b><span>PROFILE ${ME.profilePercent}% – <a href="#/profile">COMPLETE IT</a> TO HOST OR JOIN A TEAM</span></div>`);
+    d.deadlines.slice(0, 3).forEach(a => lines.push(`<div class="ln" style="--k:#6366F1"><b>DUE</b><span><a href="#/spectrum">${esc(a.courseCode)} ${esc(a.title)}</a> · ${a.daysLeft < 0 ? 'overdue' : a.daysLeft === 0 ? 'today' : a.daysLeft + 'd left'}</span></div>`));
+    if (d.reminder) lines.push(`<div class="ln alert"><b>CLS</b><span><a href="#/spectrum">${esc(classReminderText(d.reminder))}</a></span></div>`);
+    if (d.pendingRequests) lines.push(`<div class="ln" style="--k:#00F0FF"><b>REQ</b><span><a href="#/teams">${d.pendingRequests} join request${d.pendingRequests === 1 ? '' : 's'} waiting</a></span></div>`);
+    d.events.slice(0, 2).forEach(ev => lines.push(`<div class="ln" style="--k:#FFB800"><b>EVT</b><span>${esc(ev.name)} · ${fmtDate(ev.date)}</span></div>`));
+  } else { setTelemetry('teammates', 'SIGNAL LOST'); lines.push(`<div class="ln alert"><b>!</b><span>${esc(dash.reason.message)}</span></div>`); }
+  if (lost.status === 'fulfilled') {
+    const f = lost.value.posts.filter(p => p.type === 'FOUND').length, l = lost.value.posts.filter(p => p.type === 'LOST').length;
+    setTelemetry('lostfound', `${f} FOUND BEACONS • ${l} DRIFTING SIGNALS`);
+  } else setTelemetry('lostfound', 'SIGNAL LOST');
+  if (spec.status === 'fulfilled') {
+    const cs = spec.value.courses, ks = spec.value.classes;
+    setTelemetry('semester', `${cs.length} COURSES IN ORBIT • ${ks.length ? ks.length + ' WEEKLY CLASSES' : 'ADD YOUR TIMETABLE'}`);
+  } else setTelemetry('semester', 'SIGNAL LOST');
+  $('#brief').innerHTML = `<h4>Mission brief</h4>${lines.join('') || '<div class="ln">ALL SYSTEMS NOMINAL. NOTHING DUE.</div>'}`;
+  renderHud();
+}
+function pageDashboardHero() {
+  const h = $('.hub-hero'); if (!h) return;
+  h.innerHTML = `<div class="eyebrow">${icon('compass')}${POV === '3rd' ? 'Galactic hub // hover or select any celestial portal' : '1st-person neural link // aim fingertip at a universe'}</div>
+    ${POV === '3rd' ? '<h1>Big campus.<br><span>Closer connections.</span></h1>' : '<h1 class="tac">Reach out &amp; lock a portal.</h1>'}
+    <div class="hello">Welcome back, ${esc(ME.displayName)} · click a portal to lock · click again to enter</div>`;
 }
 
 /* ================= teammate finder ================= */
@@ -401,9 +448,17 @@ function freeSegments(row) { return segments(row.map(v => !v)); }
 function slotTime(s) { const m = 480 + s * 30; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
 function availabilityHtml(rows, everyone, weekStart, note) {
   const days = DAYS.map((d, i) => `${d} ${new Date(addDays(weekStart, i) + 'T00:00:00').getDate()}`);
-  const cell = (row, free) => `<div class="day">${(free ? freeSegments(row) : segments(row)).map(([a, b]) => `<i style="left:${a / 30 * 100}%;width:${(b - a) / 30 * 100}%" title="${slotTime(a)}–${slotTime(b)}">${!free && b - a >= 5 ? '<span>Busy</span>' : ''}</i>`).join('')}</div>`;
-  return `<div class="legend"><span>Busy</span><span class="free">Free</span><span class="ev">Everyone free</span>Each day shows 08:00–23:00</div>
-    <div class="avail"><table><tr><th style="text-align:left">Member</th>${days.map(d => `<th>${d}</th>`).join('')}</tr>
+  // each cell: the 08:00–23:00 bar + the exact times written underneath (no hover needed)
+  const cell = (row, free) => {
+    const runs = free ? freeSegments(row) : segments(row);
+    const bar = `<div class="day">${runs.map(([a, b]) => `<i style="left:${a / 30 * 100}%;width:${(b - a) / 30 * 100}%"></i>`).join('')}</div>`;
+    const list = runs.length ? runs.map(([a, b]) => `<span>${slotTime(a)}–${slotTime(b)}</span>`).join('')
+      : `<span class="none">${free ? 'No common free time' : 'Free all day'}</span>`;
+    return bar + `<div class="times${free ? ' free' : ''}">${list}</div>`;
+  };
+  const axis = `<div class="axis">${[8, 11, 14, 17, 20, 23].map(h => `<b style="left:${(h - 8) / 15 * 100}%">${String(h).padStart(2, '0')}</b>`).join('')}</div>`;
+  return `<div class="legend"><span>Busy</span><span class="free">Free</span><span class="evf">Everyone free</span>Each bar is 08:00–23:00; the times are written under it</div>
+    <div class="avail"><table><tr><th style="text-align:left">Member</th>${days.map(d => `<th>${d}${axis}</th>`).join('')}</tr>
     ${rows.map(r => `<tr><td class="who"><b>${esc(r.name)}</b><span class="small muted">${esc(r.role)}</span></td>${r.busy.map(day => `<td>${cell(day, false)}</td>`).join('')}</tr>`).join('')}
     <tr class="everyone"><td class="who"><b style="color:var(--green)">Everyone free</b><span class="small muted">${rows.length > 1 ? 'All members' : 'Only one member so far'}</span></td>${everyone.busy.map(day => `<td>${cell(day, true)}</td>`).join('')}</tr></table></div>
     <div class="summary-green" style="margin-top:12px">Everyone free this week (${everyone.freeHours} h): ${everyone.longest.map(esc).join('  ·  ') || 'no common free time'}</div>
@@ -668,42 +723,71 @@ async function pageSell() {
 }
 
 /* ================= Spectrum + planner ================= */
+/* ---------- Spectrum: weekly class timetable + deadlines ---------- */
+const DAY_KEYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+/** "WIX1002 Lecture @ DK1 starts at 10:00 – go to class and sign attendance." */
+function classReminderText(c) {
+  const where = c.mode === 'ONLINE' ? ' (online)' : c.location ? ' @ ' + c.location : '';
+  const now = new Date(), min = now.getHours() * 60 + now.getMinutes();
+  const started = min >= toMin(c.start);
+  return `${c.code} ${c.typeLabel}${where} ${started ? `is on now (until ${c.end})` : `starts at ${c.start}`} – remember to sign your attendance.`;
+}
+function timetableHtml(classes) {
+  const H0 = 7, H1 = 23, PX = 44;
+  const cols = DAY_KEYS.map((d, i) => `<div class="col" style="height:${(H1 - H0) * PX}px">${Array.from({ length: H1 - H0 }, (_, h) => `<div class="line" style="top:${h * PX}px"></div>`).join('')}
+    ${classes.filter(c => c.dayIndex === i).map(c => { const s = toMin(c.start), e = toMin(c.end);
+      return `<div class="ev CLASS ${c.mode}" style="top:${(s / 60 - H0) * PX}px;height:${Math.max(22, (e - s) / 60 * PX)}px"><b>${esc(c.code)} ${esc(c.typeLabel)}</b><br>${c.start}–${c.end}<br><span class="where">${c.mode === 'ONLINE' ? 'Online' : esc(c.location)}</span></div>`; }).join('')}</div>`);
+  return `<div class="cal tt"><div class="head"></div>${DAYS.map(d => `<div class="head">${d}</div>`).join('')}
+    <div class="times" style="height:${(H1 - H0) * PX}px">${Array.from({ length: H1 - H0 + 1 }, (_, h) => `<div style="top:${h * PX}px">${String(H0 + h).padStart(2, '0')}:00</div>`).join('')}</div>${cols.join('')}</div>`;
+}
 async function pageSpectrum() {
   const j = await api('spectrum/all');
-  main().innerHTML = `${head('Your semester, in sync', 'Spectrum courses & deadlines', 'Your courses, attendance and assignments — all in one place.', '<button class="btn" id="imp">Import from Spectrum</button><button class="btn primary" id="addc">Add course</button>')}
+  const byCourse = code => j.classes.filter(c => c.code === code);
+  main().innerHTML = `${head('Your semester, in sync', 'Spectrum courses & deadlines', 'Your weekly class timetable and assignments in one place. Classes go into your Calendar automatically.', '<button class="btn" id="imp">Import from Spectrum</button><button class="btn primary" id="addk">Add class</button>')}
+  ${j.reminder ? `<div class="class-reminder">${icon('bell')}<span>${esc(classReminderText(j.reminder))}</span></div>` : ''}
   <div id="err"></div>
+  <div class="section-title"><h2>My weekly timetable</h2><span class="muted small">${j.classes.length} class${j.classes.length === 1 ? '' : 'es'} a week · shown in <a href="#/calendar">Calendar</a></span></div>
+  ${j.classes.length ? timetableHtml(j.classes) : '<div class="card empty">No classes yet – press “Add class” and enter your timetable (course code, name, day, time, location, online/offline).</div>'}
   <div class="section-title"><h2>My courses</h2><span class="muted small">${j.courses.length} course${j.courses.length === 1 ? '' : 's'} this semester</span></div>
-  ${j.courses.length ? `<div class="grid three">${j.courses.map(c => `<div class="card"><div class="eyebrow" style="margin:0">${esc(c.code)}</div><h3>${esc(c.name)}</h3>
-    <span class="small">${c.attended} / ${c.total} classes (${c.percent}%)</span><div class="progress ${c.low ? 'low' : ''}"><div style="width:${c.percent}%"></div></div>
-    ${c.low ? '<span class="badge" style="background:var(--red-bg);color:var(--red)">Below 80% attendance</span>' : '<span class="small muted">Attendance on track</span>'}
-    <div class="row between" style="margin-top:12px"><button class="link-btn" data-att="${esc(c.code)}" data-a="${c.attended}" data-t="${c.total}">Update attendance</button><button class="link-btn" style="color:var(--red)" data-delc="${esc(c.code)}">Delete</button></div></div>`).join('')}</div>`
-    : '<div class="card empty">No courses yet – add a course or import from Spectrum.</div>'}
+  ${j.courses.length ? `<div class="grid three">${j.courses.map(c => `<div class="card course-card"><div class="eyebrow" style="margin:0">${esc(c.code)}</div><h3>${esc(c.name)}</h3>
+    <div class="sessions">${byCourse(c.code).map(k => `<div class="session"><span class="tag grey">${esc(k.typeLabel)}</span><span class="when">${k.day} ${k.start}–${k.end}</span>
+      <span class="badge ${k.mode === 'ONLINE' ? 'OPEN' : 'FORMED'}">${k.mode === 'ONLINE' ? 'Online' : 'Offline'}</span>${k.mode === 'OFFLINE' ? `<span class="where small muted">${esc(k.location)}</span>` : ''}
+      <button class="x" title="Delete this class" data-delk="${k.id}">×</button></div>`).join('') || '<p class="small muted">No class times yet.</p>'}</div>
+    <div class="row between" style="margin-top:12px"><button class="link-btn" data-addk="${esc(c.code)}">+ Add class time</button><button class="link-btn" style="color:var(--red)" data-delc="${esc(c.code)}">Delete course</button></div></div>`).join('')}</div>`
+    : '<div class="card empty">No courses yet – add a class or import from Spectrum.</div>'}
   <div class="section-title"><h2>Deadlines</h2><div class="row"><a class="btn" href="#/planner">${icon('spark').replace('<svg', '<svg width="16" height="16"')}Plan my week (AI)</a><button class="btn primary" id="adda">Add assignment</button></div></div>
   <div class="card" style="padding:8px 12px">${j.assignments.length ? `<table class="table"><tr><th>Assignment title</th><th>Course code</th><th>Due date</th><th>Status</th><th>Actions</th></tr>
     ${j.assignments.map(a => `<tr><td>${esc(a.title)}</td><td>${esc(a.courseCode)}</td><td>${a.dueDate}</td><td>${dueChip(a)}</td>
       <td>${a.done ? '<span class="muted small">Completed</span>' : `<button class="link-btn" data-done="${a.id}">Mark done</button>`} &nbsp; <button class="link-btn" style="color:var(--red)" data-dela="${a.id}">Delete</button></td></tr>`).join('')}</table>`
     : '<div class="empty">No deadlines yet.</div>'}</div>`;
   const act = async (path, data, msg) => { try { await api(path, data); if (msg) toast(msg); route(); } catch (e) { showError(e, $('#err')); } };
-  $('#addc').onclick = () => modal(`<h2>Add course</h2><form id="cf"><div class="form-grid"><div class="field"><label>Course code</label><input name="code" placeholder="WIX1002"></div><div class="field"><label>Course name</label><input name="name"></div>
-      <div class="field"><label>Classes attended</label><input name="attended" type="number" value="0"></div><div class="field"><label>Total classes</label><input name="total" type="number" value="0"></div></div><div id="merr"></div>
-      <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Add course</button></div></form>`, (m, close) => {
-    $('#cf', m).onsubmit = async e => { e.preventDefault(); try { await api('spectrum/addcourse', formObj(e.target)); close(); toast('Course added.'); route(); } catch (err) { showError(err, $('#merr', m)); } };
+  const classForm = preset => modal(`<h2>Add class</h2><p class="small muted">One row of your weekly timetable, e.g. the Monday lecture. Add the tutorial as another class.</p><form id="kf">
+      <div class="form-grid"><div class="field"><label>Course code</label><input name="code" list="codes" placeholder="WIX1002" value="${esc(preset || '')}"><datalist id="codes">${j.courses.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist></div>
+      <div class="field"><label>Course name <span class="muted">(new course only)</span></label><input name="name" placeholder="Fundamentals of Programming"></div>
+      <div class="field"><label>Type</label><select name="type"><option value="LECTURE">Lecture</option><option value="TUTORIAL">Tutorial</option><option value="LAB">Lab</option><option value="OTHER">Other</option></select></div>
+      <div class="field"><label>Day</label><select name="day">${DAY_KEYS.map((d, i) => `<option value="${d}">${DAYS[i]}</option>`).join('')}</select></div>
+      <div class="field"><label>Start time</label><input type="time" name="start" value="10:00"></div><div class="field"><label>End time</label><input type="time" name="end" value="12:00"></div>
+      <div class="field"><label>Mode</label><select name="mode" id="kmode"><option value="OFFLINE">Offline (on campus)</option><option value="ONLINE">Online</option></select></div>
+      <div class="field" id="klocf"><label>Location</label><input name="location" placeholder="DK1, FSKTM"></div></div><div id="merr"></div>
+      <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Add class</button></div></form>`, (m, close) => {
+    $('#kmode', m).onchange = e => { $('#klocf', m).querySelector('label').textContent = e.target.value === 'ONLINE' ? 'Link or platform (optional)' : 'Location'; };
+    $('#kf', m).onsubmit = async e => { e.preventDefault(); try { await api('spectrum/addclass', formObj(e.target)); close(); toast('Class added – it is in your Calendar too.'); route(); } catch (err) { showError(err, $('#merr', m)); } };
   });
+  $('#addk').onclick = () => classForm('');
+  $$('[data-addk]').forEach(b => b.onclick = () => classForm(b.dataset.addk));
+  $$('[data-delk]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete this class?', 'It disappears from your timetable and Calendar.', 'Delete', true)) act('spectrum/deleteclass', { id: b.dataset.delk }, 'Class deleted.'); });
   $('#adda').onclick = () => modal(`<h2>Add assignment</h2><form id="af"><div class="field"><label>Course</label><select name="code">${j.courses.map(c => `<option value="${esc(c.code)}">${esc(c.code)} ${esc(c.name)}</option>`).join('') || '<option value="">(add a course first)</option>'}</select></div>
       <div class="field"><label>Assignment title</label><input name="title"></div><div class="field"><label>Due date</label><input name="due" type="date"></div><div id="merr"></div>
       <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Add assignment</button></div></form>`, (m, close) => {
     $('#af', m).onsubmit = async e => { e.preventDefault(); try { await api('spectrum/addassignment', formObj(e.target)); close(); toast('Assignment added.'); route(); } catch (err) { showError(err, $('#merr', m)); } };
   });
-  $('#imp').onclick = () => modal(`<h2>Import from Spectrum</h2><p class="small muted">In Spectrum open <b>Calendar → Import or export calendars → Export calendar</b>, choose “All courses”, download the .ics file, open it in Notepad and paste everything here. You can also paste lines like <code>WIX1002|Fundamentals of Programming|Lab test 2|2026-11-30|11/12</code>.</p>
+  $('#imp').onclick = () => modal(`<h2>Import from Spectrum</h2><p class="small muted">Deadlines: in Spectrum open <b>Calendar → Import or export calendars → Export calendar</b>, choose “All courses”, download the .ics file, open it in Notepad and paste everything here.<br>
+      Timetable: paste lines like <code>WIX1002|Fundamentals of Programming|Lecture|MON|10:00|12:00|DK1|OFFLINE</code>. Assignments: <code>WIX1002|Fundamentals of Programming|Lab test 2|2026-12-05</code>.</p>
       <form id="imf"><div class="field"><textarea name="text" style="min-height:200px" placeholder="BEGIN:VCALENDAR …"></textarea></div><div id="merr"></div>
       <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Import</button></div></form>`, (m, close) => {
     $('#imf', m).onsubmit = async e => { e.preventDefault(); try { const r = await api('spectrum/import', formObj(e.target)); close(); toast(r.message); route(); } catch (err) { showError(err, $('#merr', m)); } };
   });
-  $$('[data-att]').forEach(b => b.onclick = () => modal(`<h2>Update attendance · ${esc(b.dataset.att)}</h2><form id="uf"><div class="form-grid"><div class="field"><label>Classes attended</label><input name="attended" type="number" value="${b.dataset.a}"></div>
-      <div class="field"><label>Total classes</label><input name="total" type="number" value="${b.dataset.t}"></div></div><div id="merr"></div><div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>`, (m, close) => {
-    $('#uf', m).onsubmit = async e => { e.preventDefault(); try { await api('spectrum/attendance', { code: b.dataset.att, ...formObj(e.target) }); close(); toast('Attendance updated.'); route(); } catch (err) { showError(err, $('#merr', m)); } };
-  }));
-  $$('[data-delc]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete course?', 'Its assignments are deleted too.', 'Delete', true)) act('spectrum/deletecourse', { code: b.dataset.delc }, 'Course deleted.'); });
+  $$('[data-delc]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete course?', 'Its class times and assignments are deleted too.', 'Delete', true)) act('spectrum/deletecourse', { code: b.dataset.delc }, 'Course deleted.'); });
   $$('[data-done]').forEach(b => b.onclick = () => act('spectrum/done', { id: b.dataset.done }, 'Marked as done.'));
   $$('[data-dela]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete assignment?', 'This cannot be undone.', 'Delete', true)) act('spectrum/deleteassignment', { id: b.dataset.dela }, 'Assignment deleted.'); });
 }
@@ -726,15 +810,21 @@ async function pageCalendar(userId) {
   const dayCols = DAYS.map((d, i) => {
     const date = addDays(j.weekStart, i);
     const items = j.entries.filter(e => e.date === date && e.type !== 'DEADLINE');
+    const lanes = calLanes(items);   // overlapping entries sit side by side instead of on top of each other
     return `<div class="col">${Array.from({ length: H1 - H0 }, (_, h) => `<div class="line" style="top:${h * PX}px"></div>`).join('')}
-      ${items.map(e => { const s = toMin(e.start), en = toMin(e.end); const top = Math.max(0, (s / 60 - H0) * PX), hgt = Math.max(18, (en - s) / 60 * PX);
-        return `<div class="ev ${e.type} ${j.own ? '' : 'other'}" style="top:${top}px;height:${hgt}px" data-id="${e.id}" data-date="${date}"><b>${esc(e.title)}</b><br>${e.start}–${e.end}${e.repeat === 'WEEKLY' && j.own ? ' · weekly' : ''}</div>`; }).join('')}</div>`;
+      ${items.map((e, k) => { const s = toMin(e.start), en = toMin(e.end); const top = Math.max(0, (s / 60 - H0) * PX), hgt = Math.max(18, (en - s) / 60 * PX);
+        const w = 100 / lanes[k].of, side = `left:calc(${lanes[k].lane * w}% + 3px);right:auto;width:calc(${w}% - 6px)`;
+        return `<div class="ev ${e.type} ${j.own ? '' : 'other'}${e.overlap ? ' overlap' : ''}" style="top:${top}px;height:${hgt}px;${side}" data-id="${e.id}" data-date="${date}">${e.overlap ? '<i class="ov" aria-label="Overlap">!</i>' : ''}<b>${esc(e.title)}</b><br>${e.start}–${e.end}${e.repeat === 'WEEKLY' && j.own ? ' · weekly' : ''}${e.type === 'CLASS' && j.own ? ' · class' : ''}</div>`; }).join('')}</div>`;
   });
-  main().innerHTML = `${head(j.own ? 'Make room for what matters' : 'Availability', j.own ? 'My calendar' : `${j.ownerName}’s availability`, j.own ? 'Your personal activities, team events and deadlines, together.' : '', j.own ? '<button class="btn" id="others">View someone’s availability</button><button class="btn primary" id="add">Add activity</button>' : '<a class="btn" href="#/calendar">← My calendar</a>')}
+  // entries that overlap something this week (Java marks them); a pair A↔B is listed once
+  const ovs = [];
+  j.entries.filter(e => e.overlap).forEach(e => { if (!ovs.some(o => o.date === e.date && e.overlap.includes(o.title + ' ' + o.start))) ovs.push(e); });
+  main().innerHTML = `${head(j.own ? 'Make room for what matters' : 'Availability', j.own ? 'My calendar' : `${j.ownerName}’s availability`, j.own ? 'Your classes, personal activities, team events and deadlines, together.' : '', j.own ? '<button class="btn" id="others">View someone’s availability</button><button class="btn primary" id="add">Add activity</button>' : '<a class="btn" href="#/calendar">← My calendar</a>')}
   ${j.own ? '' : `<div class="info">You can only see when ${esc(j.ownerName)} is busy, not what they are doing (unless they made an activity public).</div>`}
+  ${j.own && ovs.length ? `<div class="overlap-box"><b><i class="ov">!</i> ${ovs.length} overlap${ovs.length === 1 ? '' : 's'} this week</b>${ovs.map(e => `<div>${DAYS[(new Date(e.date + 'T00:00:00').getDay() + 6) % 7]} ${fmtDate(e.date)} · <b>${esc(e.title)}</b> ${e.start}–${e.end} — ${esc(e.overlap.toLowerCase().startsWith('overlaps') ? e.overlap : 'Overlaps with ' + e.overlap)}</div>`).join('')}</div>` : ''}
   <div class="row between" style="margin-bottom:12px"><div class="row"><button class="btn small" id="prev">‹</button><button class="btn small" id="this">This week</button><button class="btn small" id="next">›</button>
     <b>${fmtDate(j.weekStart)} – ${fmtDate(addDays(j.weekStart, 6))}</b></div>
-    <div class="legend-cal"><span>Personal activity</span><span class="t">Team event</span>${j.own ? '<span class="d">Assignment deadline</span>' : ''}</div></div>
+    <div class="legend-cal"><span>Personal activity</span><span class="c">Class</span><span class="t">Team event</span>${j.own ? '<span class="d">Assignment deadline</span><span class="o">! Overlap</span>' : ''}</div></div>
   <div class="cal"><div class="head">GMT+8</div>${DAYS.map((d, i) => `<div class="head ${addDays(j.weekStart, i) === today ? 'today' : ''}">${d}<b>${new Date(addDays(j.weekStart, i) + 'T00:00:00').getDate()}</b></div>`).join('')}
     <div class="allday small muted">All-day</div>${DAYS.map((d, i) => `<div class="allday">${j.entries.filter(e => e.type === 'DEADLINE' && e.date === addDays(j.weekStart, i)).map(e => `<div class="dl">${esc(e.title)}</div>`).join('')}</div>`).join('')}
     <div class="times">${Array.from({ length: H1 - H0 + 1 }, (_, h) => `<div style="top:${h * PX}px">${String(H0 + h).padStart(2, '0')}:00</div>`).join('')}</div>${dayCols.join('')}</div>`;
@@ -745,9 +835,12 @@ async function pageCalendar(userId) {
   $('#others').onclick = othersPicker;
   $$('.ev').forEach(el => el.onclick = () => {
     const e = j.entries.find(x => x.id === el.dataset.id && x.date === el.dataset.date);
-    modal(`<div class="eyebrow">${e.type === 'TEAM' ? 'Team event' : 'Personal activity'}</div><h2>${esc(e.title)}</h2><p>${fmtDate(e.date)} · ${e.start}–${e.end}${e.repeat === 'WEEKLY' ? ' · repeats weekly' : ''}</p>
+    const kind = e.type === 'TEAM' ? 'Team event' : e.type === 'CLASS' ? 'Class (from your Spectrum timetable)' : 'Personal activity';
+    const why = e.type === 'CLASS' ? 'Change or delete classes on the <a href="#/spectrum" data-close>Spectrum page</a>.' : 'Only the team host can edit this event.';
+    modal(`<div class="eyebrow">${kind}</div><h2>${esc(e.title)}</h2><p>${fmtDate(e.date)} · ${e.start}–${e.end}${e.repeat === 'WEEKLY' || e.type === 'CLASS' ? ' · repeats weekly' : ''}</p>
+      ${e.overlap ? `<div class="warn"><b>! </b>${esc(e.overlap)}</div>` : ''}
       <p class="small muted">Visibility: ${e.visibility === 'PUBLIC' ? 'Public (others see the title)' : 'Busy only (others see “Busy”)'}</p><div id="merr"></div>
-      <div class="actions">${e.canEdit ? '<button class="btn danger" id="del">Delete</button><button class="btn primary" id="ed">Edit</button>' : '<span class="small muted">Only the team host can edit this event.</span><button class="btn" data-close>Close</button>'}</div>`, (m, close) => {
+      <div class="actions">${e.canEdit ? '<button class="btn danger" id="del">Delete</button><button class="btn primary" id="ed">Edit</button>' : `<span class="small muted">${why}</span><button class="btn" data-close>Close</button>`}</div>`, (m, close) => {
       if (!e.canEdit) return;
       $('#ed', m).onclick = () => { close(); activityForm(e); };
       $('#del', m).onclick = async () => { try { await api('calendar/deleteactivity', { id: e.id }); close(); toast('Deleted.'); pageCalendar(); } catch (err) { showError(err, $('#merr', m)); } };
@@ -755,6 +848,22 @@ async function pageCalendar(userId) {
   });
 }
 function toMin(t) { return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); }
+/** For one day: which lane each entry uses and how many lanes its overlap group needs (side-by-side layout). */
+function calLanes(items) {
+  const order = items.map((e, k) => k).sort((a, b) => toMin(items[a].start) - toMin(items[b].start));
+  const out = items.map(() => ({ lane: 0, of: 1 }));
+  let group = [], ends = [], groupEnd = -1;
+  const close = () => { group.forEach(k => { out[k].of = ends.length; }); group = []; ends = []; };
+  for (const k of order) {
+    const s = toMin(items[k].start), e = toMin(items[k].end);
+    if (s >= groupEnd) { close(); groupEnd = -1; }
+    let lane = ends.findIndex(end => end <= s);
+    if (lane < 0) { lane = ends.length; ends.push(e); } else ends[lane] = e;
+    out[k].lane = lane; group.push(k); groupEnd = Math.max(groupEnd, e);
+  }
+  close();
+  return out;
+}
 function activityForm(e, defDate) {
   modal(`<h2>${e ? 'Edit activity' : 'Add activity'}</h2><form id="af"><div class="field"><label>Title</label><input name="title" value="${esc(e ? e.title : '')}"></div>
     <div class="form-grid"><div class="field"><label>Date</label><input type="date" name="date" value="${e ? e.date : defDate}"></div><div></div>
@@ -765,7 +874,10 @@ function activityForm(e, defDate) {
     <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>`, (m, close) => {
     $('#af', m).onsubmit = async ev => {
       ev.preventDefault();
-      try { await api(e ? 'calendar/editactivity' : 'calendar/addactivity', { ...(e ? { id: e.id } : {}), ...formObj(ev.target) }); close(); toast('Saved.'); pageCalendar(); }
+      try {
+        const r = await api(e ? 'calendar/editactivity' : 'calendar/addactivity', { ...(e ? { id: e.id } : {}), ...formObj(ev.target) }); close();
+        toast(r.overlap ? `Saved – but it overlaps ${r.overlap}. Look for the ! in your calendar.` : 'Saved.'); pageCalendar();
+      }
       catch (err) { showError(err, $('#merr', m)); }
     };
   });
@@ -781,30 +893,199 @@ async function othersPicker() {
   } catch (e) { showError(e); }
 }
 
-/* ================= résumé ================= */
+/* ================= résumé (Harvard style, ported from the harvard-resume project) ================= */
+// The page keeps the résumé in RS while you type. Every change is saved by Java (resume/saveresume, about 1 s after
+// you stop typing); Java answers with the Résumé check. The same "view" object draws the preview and the Word file.
+const RS_KINDS = [
+  { kind: 'EDU', tab: 'Education', title: 'EDUCATION', add: 'Add education' },
+  { kind: 'EXP', tab: 'Experience', title: 'EXPERIENCE', add: 'Add experience' },
+  { kind: 'PROJ', tab: 'Projects', title: 'PROJECTS', add: 'Add project' },
+  { kind: 'SKILL', tab: 'Skills', title: 'SKILLS', add: 'Add skill group' }
+];
+const RS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+let RS = null, RS_TAB = 'contact', RS_TIMER = null, RS_CHECKS = [];
+
+/** Same escaping as Java's TextUtil.escape, so one block fits on one '|' line. */
+function rsEsc(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/\|/g, '\\p').replace(/\r/g, '').replace(/\n/g, '\\n'); }
+function rsData() {
+  const c = RS.contact;
+  const lines = [['CONTACT', c.fullName, c.email, c.phone, c.location, c.linkedin, c.website]];
+  RS.entries.forEach(e => lines.push([e.kind, e.a, e.b, e.c, e.d, e.start, e.end, e.bullets.filter(b => b.trim()).join('\n')]));
+  return lines.map(f => f.map(rsEsc).join('|')).join('\n');
+}
+function rsBlank(kind) { return { kind, a: '', b: '', c: '', d: '', start: '', end: '', bullets: kind === 'SKILL' ? [] : [''] }; }
+
+/* ---- view: what to print, in reading order (same idea as view.ts) ---- */
+function rsDate(d) {
+  if (!d) return '';
+  if (d === 'PRESENT') return 'Present';
+  if (d.startsWith('EXPECTED ')) return 'Expected ' + rsDate(d.slice(9));
+  return d.length === 7 ? `${RS_MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : d;
+}
+function rsRange(s, e) { const a = rsDate(s), b = rsDate(e); return a && b ? `${a} – ${b}` : a || b; }
+const rsShowUrl = u => (u || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
+const rsHref = u => { const t = (u || '').trim(); return !t ? '' : /^https?:\/\//i.test(t) ? t : 'https://' + t; };
+function rsView() {
+  const c = RS.contact, t = s => (s || '').trim();
+  const contact = [{ text: t(c.location) }, { text: t(c.email), href: t(c.email) ? 'mailto:' + t(c.email) : '' }, { text: t(c.phone) },
+    { text: rsShowUrl(c.linkedin), href: rsHref(c.linkedin) }, { text: rsShowUrl(c.website), href: rsHref(c.website) }].filter(l => l.text);
+  const sections = [];
+  for (const k of RS_KINDS) {
+    const list = RS.entries.filter(e => e.kind === k.kind);
+    if (k.kind === 'SKILL') {
+      const rows = list.map(g => ({ label: t(g.a), items: t(g.b) })).filter(r => r.items);
+      if (rows.length) sections.push({ kind: 'skills', title: k.title, rows });
+      continue;
+    }
+    const entries = list.map(e => {
+      const bullets = e.bullets.map(t).filter(Boolean);
+      if (k.kind === 'EDU') return { heading: { left: t(e.a), right: t(e.c) }, sub: { left: t(e.b), right: rsRange(e.start, e.end) }, lines: [t(e.d) ? 'GPA: ' + t(e.d) : '', ...bullets].filter(Boolean), bullets: [] };
+      if (k.kind === 'EXP') return { heading: { left: t(e.a), right: t(e.c) }, sub: { left: t(e.b), right: rsRange(e.start, e.end) }, lines: [], bullets };
+      return { heading: { left: t(e.a), leftExtra: t(e.b) || undefined, right: rsDate(e.start) }, sub: t(e.c) ? { left: rsShowUrl(e.c), right: '', href: rsHref(e.c) } : undefined, lines: [], bullets };
+    }).filter(v => v.heading.left || (v.sub && v.sub.left));
+    if (entries.length) sections.push({ kind: 'entries', title: k.title, entries });   // empty sections are left out
+  }
+  return { name: t(c.fullName), contact, sections };
+}
+function rsPaperHtml(v) {
+  const entry = e => `<div class="rs-entry"><div class="rs-row"><span><strong>${esc(e.heading.left)}</strong>${e.heading.leftExtra ? ` | <em>${esc(e.heading.leftExtra)}</em>` : ''}</span>${e.heading.right ? `<span>${esc(e.heading.right)}</span>` : ''}</div>
+    ${e.sub && (e.sub.left || e.sub.right) ? `<div class="rs-row"><em>${esc(e.sub.left)}</em>${e.sub.right ? `<span>${esc(e.sub.right)}</span>` : ''}</div>` : ''}
+    ${e.lines.map(l => `<p class="rs-line">${esc(l)}</p>`).join('')}${e.bullets.length ? `<ul class="rs-bullets">${e.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}</div>`;
+  return `<h1 class="rs-name${v.name ? '' : ' rs-empty'}">${esc(v.name || 'Your Name')}</h1>
+    <p class="rs-contact">${v.contact.length ? v.contact.map(c => esc(c.text)).join(' | ') : '<span class="rs-empty">City, Country | email | phone | linkedin.com/in/you</span>'}</p>
+    ${v.sections.map(s => `<section class="rs-section"><h2 class="rs-heading">${s.title}</h2>${s.kind === 'skills' ? s.rows.map(r => `<p class="rs-line">${r.label ? `<strong>${esc(r.label)}: </strong>` : ''}${esc(r.items)}</p>`).join('') : s.entries.map(entry).join('')}</section>`).join('')}`;
+}
+
+/* ---- editor ---- */
+function rsField(label, path, value, attrs = '') { return `<div class="field"><label>${label}</label><input data-p="${path}" value="${esc(value)}" ${attrs}></div>`; }
+function rsEndField(i, e, allow) {   // allow: 'PRESENT' (jobs) or 'EXPECTED' (studies)
+  const mode = e.end === 'PRESENT' ? 'PRESENT' : e.end.startsWith('EXPECTED ') ? 'EXPECTED' : 'DATE';
+  const month = mode === 'EXPECTED' ? e.end.slice(9) : mode === 'DATE' ? e.end : '';
+  return `<div class="field"><label>End</label><div class="rs-end"><select data-endmode="${i}"><option value="DATE">Date</option><option value="${allow}" ${mode === allow ? 'selected' : ''}>${allow === 'PRESENT' ? 'Present' : 'Expected'}</option></select>
+    <input type="month" data-endmonth="${i}" value="${esc(month)}" ${mode === 'PRESENT' ? 'disabled' : ''}></div></div>`;
+}
+function rsBullets(i, e, label) {
+  return `<div class="field"><label>${label}</label><div class="rs-bl">${e.bullets.map((b, k) => `<div class="rs-b"><span class="dot">•</span><textarea rows="2" data-b="${i}.${k}" placeholder="${e.kind === 'EDU' ? 'Relevant coursework: …' : 'Built … / Led … / Designed …'}">${esc(b)}</textarea>
+    ${e.kind === 'EDU' ? '' : `<button type="button" class="btn small" data-polish="${i}.${k}" title="AI rewrites this bullet with an action verb – it never adds facts">${icon('spark').replace('<svg', '<svg width="14" height="14"')}AI</button>`}
+    <button type="button" class="x" data-delb="${i}.${k}" title="Remove">×</button></div>`).join('')}
+    ${e.bullets.length < 8 ? `<button type="button" class="link-btn" data-addb="${i}">+ Add ${e.kind === 'EDU' ? 'line' : 'bullet'}</button>` : ''}</div></div>`;
+}
+function rsEntryCard(e, i, n, pos) {
+  const head = `<div class="row between rs-card-head"><b>${esc(e.a || 'New entry')}</b><div class="row"><button type="button" class="btn small" data-up="${i}" ${pos === 0 ? 'disabled' : ''}>↑</button><button type="button" class="btn small" data-down="${i}" ${pos === n - 1 ? 'disabled' : ''}>↓</button><button type="button" class="btn small danger" data-dele="${i}">Remove</button></div></div>`;
+  let body = '';
+  if (e.kind === 'EDU') body = `<div class="form-grid">${rsField('Institution', i + '.a', e.a, 'placeholder="Universiti Malaya"')}${rsField('Location', i + '.c', e.c, 'placeholder="Kuala Lumpur, Malaysia"')}</div>
+    ${rsField('Degree and major', i + '.b', e.b, 'placeholder="Bachelor of Computer Science (Software Engineering)"')}
+    <div class="form-grid">${rsField('Start', i + '.start', e.start, 'type="month"')}${rsEndField(i, e, 'EXPECTED')}</div>${rsField('GPA (optional)', i + '.d', e.d, 'placeholder="3.72 / 4.00"')}${rsBullets(i, e, 'Details (coursework, awards)')}`;
+  else if (e.kind === 'EXP') body = `<div class="form-grid">${rsField('Organisation', i + '.a', e.a, 'placeholder="Grab"')}${rsField('Location', i + '.c', e.c, 'placeholder="Kuala Lumpur"')}</div>
+    ${rsField('Role', i + '.b', e.b, 'placeholder="Software Engineering Intern"')}<div class="form-grid">${rsField('Start', i + '.start', e.start, 'type="month"')}${rsEndField(i, e, 'PRESENT')}</div>${rsBullets(i, e, 'What you did')}`;
+  else if (e.kind === 'PROJ') body = `<div class="form-grid">${rsField('Project name', i + '.a', e.a, 'placeholder="Campusly"')}${rsField('Date', i + '.start', e.start, 'type="month"')}</div>
+    ${rsField('Tech stack', i + '.b', e.b, 'placeholder="Java, JavaScript, Figma"')}${rsField('Link (optional)', i + '.c', e.c, 'placeholder="github.com/you/project"')}${rsBullets(i, e, 'What it does / what you built')}`;
+  else body = `<div class="form-grid">${rsField('Group name', i + '.a', e.a, 'placeholder="Languages"')}${rsField('Items (comma separated)', i + '.b', e.b, 'placeholder="Java, Python, SQL"')}</div>`;
+  return `<div class="card rs-card">${head}${body}</div>`;
+}
+function rsEditorHtml() {
+  if (RS_TAB === 'contact') {
+    const c = RS.contact;
+    return `<div class="card rs-card"><div class="form-grid">${rsField('Full name', 'c.fullName', c.fullName)}${rsField('Email', 'c.email', c.email, 'type="email"')}
+      ${rsField('Phone', 'c.phone', c.phone, 'placeholder="+60 12-345 6789"')}${rsField('Location', 'c.location', c.location, 'placeholder="Kuala Lumpur, Malaysia"')}
+      ${rsField('LinkedIn', 'c.linkedin', c.linkedin, 'placeholder="linkedin.com/in/your-name"')}${rsField('GitHub or portfolio', 'c.website', c.website, 'placeholder="github.com/your-name"')}</div></div>`;
+  }
+  const k = RS_KINDS.find(x => x.kind === RS_TAB);
+  const idx = RS.entries.map((e, i) => e.kind === RS_TAB ? i : -1).filter(i => i >= 0);
+  return idx.map((i, pos) => rsEntryCard(RS.entries[i], i, idx.length, pos)).join('') + `<button type="button" class="btn block" data-adde="${RS_TAB}">+ ${k.add}</button>`;
+}
+function rsChecksHtml() {
+  const errs = RS_CHECKS.filter(c => c.severity === 'error').length, warns = RS_CHECKS.length - errs;
+  return `<div class="row between"><b>Résumé check</b><span class="small ${errs ? '' : 'muted'}" style="${errs ? 'color:var(--red)' : ''}">${RS_CHECKS.length ? `${errs} to fix · ${warns} suggestion${warns === 1 ? '' : 's'}` : '✓ Looks good'}</span></div>
+    ${RS_CHECKS.map(c => `<div class="rs-check ${c.severity}"><b>${c.severity === 'error' ? '!' : 'i'}</b><span><span class="muted small">${esc(c.where)}</span><br>${esc(c.message)}</span></div>`).join('')}`;
+}
+
 async function pageResume() {
-  const r = (await api('resume/getresume')).resume || {};
-  main().innerHTML = `${head('', 'Your experience. A stronger first impression.', 'No achievements are invented – the AI only uses what you type.')}
-  <div class="grid two"><form class="card" id="f"><div class="eyebrow">01 Your details</div><h2>Let’s tell your story.</h2>
-    <div class="field"><label>Dream role</label><input name="dreamRole" value="${esc(r.dreamRole)}" placeholder="UI/UX Design Intern"></div>
-    <div class="field"><label>Skills</label><input name="skills" value="${esc(r.skills || ME.skills)}"></div>
-    <div class="field"><label>Education &amp; academics</label><textarea name="education">${esc(r.education || [ME.courseYear, ME.university].filter(Boolean).join(', '))}</textarea></div>
-    <div class="field"><label>Experience</label><textarea name="experience">${esc(r.experience || ME.experience)}</textarea></div>
-    <div class="field"><label>Projects (optional)</label><textarea name="projects">${esc(r.projects)}</textarea></div>
-    <div class="field"><label>Template</label><select name="template"><option value="SIMPLE">Simple</option><option value="PROFESSIONAL" ${r.template === 'PROFESSIONAL' ? 'selected' : ''}>Professional</option></select></div>
-    <div id="err"></div><div class="row"><button class="btn" id="save">Save details</button><button class="btn primary">Generate résumé →</button></div></form>
-    <div class="card"><div class="eyebrow">Preview</div><div id="prev"><p class="muted">Save your details and press “Generate résumé”.</p></div></div></div>`;
-  const save = () => api('resume/saveresume', formObj($('#f')));
-  $('#save').onclick = async e => { e.preventDefault(); try { await save(); toast('Details saved.'); } catch (err) { showError(err, $('#err')); } };
-  $('#f').onsubmit = async e => {
-    e.preventDefault(); $('#err').innerHTML = '';
-    try {
-      await save(); $('#prev').innerHTML = '<div class="info">Generating…</div>';
-      const res = (await api('resume/generate', {})).result;
-      $('#prev').innerHTML = `${res.note ? `<div class="${res.fromAI ? 'success' : 'warn'}">${esc(res.note)}</div>` : ''}<div class="success">✓ Draft generated</div><pre class="out">${esc(res.text)}</pre>
-        <div class="row" style="margin-top:12px"><button class="btn" onclick="window.print()">Print / save as PDF</button></div>`;
-    } catch (err) { showError(err, $('#err')); $('#prev').innerHTML = ''; }
+  const j = await api('resume/getresume');
+  RS_CHECKS = j.checks || [];
+  RS = j.resume ? { contact: j.resume, entries: j.resume.entries.map(e => ({ ...e, bullets: e.kind === 'SKILL' ? [] : e.bullets.length ? e.bullets : [''] })) }
+    : { contact: { fullName: ME.name || '', email: ME.email || '', phone: '', location: '', linkedin: '', website: '' },
+        entries: [{ ...rsBlank('EDU'), a: ME.university || '', b: ME.courseYear || '' }, rsBlank('EXP'), { ...rsBlank('SKILL'), a: 'Skills', b: ME.skills || '' }] };
+  main().innerHTML = `${head('Résumé builder · Harvard style', 'Your experience. A stronger first impression.', 'One clean A4 page that recruiters and ATS software can read. You write the facts; the AI only polishes wording and never invents anything.',
+    '<button class="btn" id="pdf">Download PDF</button><button class="btn primary" id="docx">Download Word</button>')}
+  <div class="rs-layout"><div class="rs-editor"><div class="chips" id="rstabs">${[['contact', 'Contact'], ...RS_KINDS.map(k => [k.kind, k.tab])].map(([k, l]) => `<button type="button" class="chip ${RS_TAB === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div id="rsed" style="margin-top:14px"></div><div id="err"></div><p class="small muted" id="rssave" style="margin-top:8px">Saved by Java to resumes.txt and resume_entries.txt while you type.</p></div>
+    <div class="rs-side"><div class="rs-preview"><div class="paper" id="rspaper"></div></div><div class="card rs-checks" id="rschecks"></div></div></div>`;
+  const fit = () => { const p = $('#rspaper'); if (!p) return; p.style.zoom = 1; p.style.zoom = Math.min(1, p.parentElement.clientWidth / p.offsetWidth).toFixed(3); };
+  const draw = () => { $('#rspaper').innerHTML = rsPaperHtml(rsView()); fit(); };
+  window.onresize = fit;   // the A4 sheet always fits the column (real size again when printed)
+  const drawEditor = () => { $('#rsed').innerHTML = rsEditorHtml(); bind(); };
+  const drawChecks = () => { $('#rschecks').innerHTML = rsChecksHtml(); };
+  const save = () => {
+    clearTimeout(RS_TIMER); $('#rssave').textContent = 'Saving…';
+    RS_TIMER = setTimeout(async () => {
+      try { const r = await api('resume/saveresume', { data: rsData() }); RS_CHECKS = r.checks; drawChecks(); $('#err').innerHTML = ''; if ($('#rssave')) $('#rssave').textContent = `Saved · about ${r.lines} of 58 lines on one A4 page`; }
+      catch (err) { showError(err, $('#err')); if ($('#rssave')) $('#rssave').textContent = 'Not saved – see the message above.'; }
+    }, 900);
   };
+  const changed = (redrawEditor) => { draw(); if (redrawEditor) drawEditor(); save(); };
+  const bp = s => s.split('.').map(Number);
+  function bind() {
+    $$('#rsed [data-p]').forEach(inp => inp.oninput = () => {
+      const [i, key] = inp.dataset.p.split('.');
+      if (i === 'c') RS.contact[key] = inp.value; else RS.entries[Number(i)][key] = inp.value;
+      if (key === 'a') { const h = inp.closest('.rs-card')?.querySelector('.rs-card-head b'); if (h) h.textContent = inp.value || 'New entry'; }
+      changed(false);
+    });
+    $$('#rsed [data-endmode]').forEach(sel => sel.onchange = () => {
+      const i = Number(sel.dataset.endmode), month = $(`[data-endmonth="${i}"]`).value;
+      RS.entries[i].end = sel.value === 'PRESENT' ? 'PRESENT' : sel.value === 'EXPECTED' ? (month ? 'EXPECTED ' + month : '') : month;
+      changed(true);
+    });
+    $$('#rsed [data-endmonth]').forEach(inp => inp.oninput = () => {
+      const i = Number(inp.dataset.endmonth), mode = $(`[data-endmode="${i}"]`).value;
+      RS.entries[i].end = inp.value ? (mode === 'EXPECTED' ? 'EXPECTED ' + inp.value : inp.value) : '';
+      changed(false);
+    });
+    $$('#rsed [data-b]').forEach(t => t.oninput = () => { const [i, k] = bp(t.dataset.b); RS.entries[i].bullets[k] = t.value.replace(/\n/g, ' '); changed(false); });
+    $$('#rsed [data-addb]').forEach(b => b.onclick = () => { RS.entries[Number(b.dataset.addb)].bullets.push(''); changed(true); });
+    $$('#rsed [data-delb]').forEach(b => b.onclick = () => { const [i, k] = bp(b.dataset.delb); RS.entries[i].bullets.splice(k, 1); changed(true); });
+    $$('#rsed [data-adde]').forEach(b => b.onclick = () => { RS.entries.push(rsBlank(b.dataset.adde)); changed(true); });
+    $$('#rsed [data-dele]').forEach(b => b.onclick = async () => { if (await confirmBox('Remove this entry?', 'It disappears from your résumé.', 'Remove', true)) { RS.entries.splice(Number(b.dataset.dele), 1); changed(true); } });
+    const move = (i, dir) => {   // swap with the previous / next entry of the same kind
+      const same = RS.entries.map((e, x) => e.kind === RS.entries[i].kind ? x : -1).filter(x => x >= 0), p = same.indexOf(i), o = same[p + dir];
+      if (o === undefined) return; [RS.entries[i], RS.entries[o]] = [RS.entries[o], RS.entries[i]]; changed(true);
+    };
+    $$('#rsed [data-up]').forEach(b => b.onclick = () => move(Number(b.dataset.up), -1));
+    $$('#rsed [data-down]').forEach(b => b.onclick = () => move(Number(b.dataset.down), 1));
+    $$('#rsed [data-polish]').forEach(b => b.onclick = async () => {
+      const [i, k] = bp(b.dataset.polish), e = RS.entries[i], text = (e.bullets[k] || '').trim();
+      if (!text) { toast('Write the bullet first – the AI only rewrites what you wrote.'); return; }
+      b.disabled = true; b.textContent = '…';
+      try {
+        const r = (await api('resume/polish', { bullet: text, context: [e.b, e.a].filter(Boolean).join(' at ') })).result;
+        modal(`<h2>Polished bullet</h2><p class="small muted">Before</p><div class="rs-before">${esc(text)}</div><p class="small muted" style="margin-top:12px">After ${r.fromAI ? '(AI)' : '(Java tidy-up – AI unavailable)'}</p>
+          <textarea id="pol" rows="3" style="width:100%">${esc(r.text)}</textarea>${r.note ? `<div class="warn">${esc(r.note)}</div>` : ''}<p class="small muted">Check that every fact is still true. Nothing was added.</p>
+          <div class="actions"><button class="btn" data-close>Keep mine</button><button class="btn primary" id="use">Use this</button></div>`, (m, close) => {
+          $('#use', m).onclick = () => { e.bullets[k] = $('#pol', m).value.replace(/\n/g, ' ').trim(); close(); changed(true); };
+        });
+      } catch (err) { showError(err, $('#err')); }
+      finally { b.disabled = false; }
+    });
+  }
+  $$('#rstabs [data-tab]').forEach(b => b.onclick = () => { RS_TAB = b.dataset.tab; $$('#rstabs .chip').forEach(x => x.classList.toggle('active', x === b)); drawEditor(); });
+  $('#pdf').onclick = () => {   // the print stylesheet shows only the A4 paper -> "Save as PDF"
+    const errs = RS_CHECKS.filter(c => c.severity === 'error');
+    if (errs.length) toast(`Heads-up: ${errs.length} thing${errs.length === 1 ? '' : 's'} to fix in the Résumé check.`);
+    document.body.classList.add('print-resume'); setTimeout(() => { window.print(); document.body.classList.remove('print-resume'); }, 50);
+  };
+  $('#docx').onclick = async () => {
+    try {
+      RX_MOD = RX_MOD || await import('./dist/campusly-react.js?t=' + RX_TS);
+      const blob = await RX_MOD.resumeDocxBlob(rsView());
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = ((RS.contact.fullName || 'resume').trim().replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_') || 'resume') + '_Resume.docx';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('Word file downloaded.');
+    } catch (err) { showError({ type: 'LoadError', message: 'Could not build the Word file: ' + err.message }, $('#err')); }
+  };
+  draw(); drawEditor(); drawChecks();
+  if (!j.resume) save();   // first visit: save the prefilled draft so the check runs
 }
 
 /* ================= campus assistant ================= */
@@ -885,7 +1166,7 @@ async function adminOverview() {
   const stat = (n, l) => `<div class="card"><div class="price">${n}</div><span class="muted">${l}</span></div>`;
   main().innerHTML = `${head('Admin', 'Overview', 'Everything happening on Campusly.', '<a class="btn primary" href="#/admin/report">Generate report</a>')}
   <div class="grid three">${stat(d.students, 'Students')}${stat(d.openTeams, 'Open teams')}${stat(d.lostOpen, 'Lost & found not returned')}${stat(d.forSale, 'Items for sale')}${stat(d.pendingRequests, 'Pending join requests')}
-    ${stat(d.lowAttendance, 'Courses below 80% attendance')}${stat(d.unverified, 'Unverified competitions')}${stat(d.aiToday + ' / ' + d.aiTotal, 'AI replies today / total')}</div>`;
+    ${stat(d.classes, 'Weekly classes in timetables')}${stat(d.unverified, 'Unverified competitions')}${stat(d.aiToday + ' / ' + d.aiTotal, 'AI replies today / total')}</div>`;
 }
 async function adminPosts() {
   let type = 'ALL';

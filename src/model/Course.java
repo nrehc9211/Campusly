@@ -1,67 +1,40 @@
 package model;
 
+import util.JsonBuilder;
 import util.TextUtil;
 
 /**
- * One course a student takes, with attendance.
- * courses.txt: studentId|code|name|attended|total
+ * One course a student takes (e.g. WIX1002 Fundamentals of Programming).
+ * Its weekly class times are ClassSession objects with the same code.
+ * courses.txt: studentId|code|name
+ * (Older lines with attendance numbers at the end still load; the extra fields are ignored.)
  */
 public class Course {
-    public static final double MIN_ATTENDANCE = 80.0;   // below this we show a warning
-
     private String studentId;
     private String code;
     private String name;
-    private int attended;
-    private int total;
 
-    public Course(String studentId, String code, String name, int attended, int total) {
+    public Course(String studentId, String code, String name) {
         this.studentId = studentId;
         this.code = code;
         this.name = name;
-        this.attended = attended;
-        this.total = total;
-    }
-
-    /** Attendance in percent. No classes yet counts as 100%. */
-    public double getAttendancePercent() {
-        if (total == 0) {
-            return 100.0;
-        }
-        return attended * 100.0 / total;
-    }
-
-    public boolean isLowAttendance() {
-        return getAttendancePercent() < MIN_ATTENDANCE;
     }
 
     public String toFileLine() {
-        return TextUtil.join(studentId, code, name, String.valueOf(attended), String.valueOf(total));
+        return TextUtil.join(studentId, code, name);
     }
 
     public String getSummary() {
-        String s = code + " " + name + " | attendance " + attended + "/" + total
-            + " (" + String.format("%.1f", getAttendancePercent()) + "%)";
-        if (isLowAttendance()) {
-            s += "  << WARNING: below 80%";
-        }
-        return s;
-    }
-
-    public void setAttendance(int attended, int total) {
-        this.attended = attended;
-        this.total = total;
+        return code + " " + name;
     }
 
     public String getStudentId() { return studentId; }
     public String getCode() { return code; }
     public String getName() { return name; }
-    public int getAttended() { return attended; }
-    public int getTotal() { return total; }
+
+    public void setName(String name) { this.name = name; }
 
     public String toJson() {
-        return new util.JsonBuilder().put("code", code).put("name", name).put("attended", attended)
-            .put("total", total).put("percent", Math.round(getAttendancePercent() * 10) / 10.0)
-            .put("low", isLowAttendance()).toString();
+        return new JsonBuilder().put("code", code).put("name", name).toString();
     }
 }

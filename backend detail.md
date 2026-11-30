@@ -1,6 +1,107 @@
-# Campusly 计划 – 2026-11-25 3:11pm（加上 AI 部分）
+# Backend detail（Campusly 后端的完整记录）
 
-截止日期：**2026 年 12 月 1 日**
+截止日期：**2026 年 12 月 1 日**。原文件名 `plan 0311pm 20261125 plus AI.md`，2026-11-28 改名。
+
+**这个文件的用途：** 专门记录 backend 的所有东西，包括资料库（txt）、AI、API key、API 接口、class、规则。UI 方面看 `ui ux design prompt.md`。
+
+**更新规则（给 Claude）：** 每次用户改 UI/UX 设计（Figma 或 `ui ux design prompt.md`），都要检查 backend 要不要跟着改：
+- 有没有新的资料要存？要不要新的 txt 或新的字段？
+- 要不要新的 API？
+- 要不要新的规则或异常？
+
+检查完，把结果写进下面的 **B 节（UI → backend 变更记录）**，并更新 **A 节**。A 节永远是"现在的样子"。C 节以后是旧的计划和决定，保留作记录。
+
+---
+
+## A. 现在的 backend（以这节为准，2026-11-28）
+
+### A1. 怎么连起来
+浏览器（`web/app.js`）→ `fetch /api/<group>/<action>`，送出表单格式、收到 JSON → `app.HttpApiServer`（JDK 自带的 HttpServer，只绑定 127.0.0.1）→ `api.*Api`（`ApiHandler` 的子类）→ `manager.*`（所有规则，用数组 + 计数器）→ `util.FileManager` → `data/*.txt`。
+- 错误的回传格式是 `{"ok":false,"type":"<异常名>","error":"..."}`。
+- 登入状态用 session cookie，由 `SessionManager` 用平行数组记住，没有用 HashMap。
+
+### A2. 资料库（`data/`，`|` 分隔；字段里的 `|` 存成 `\p`，换行存成 `\n`）
+| 文件 | 格式 |
+|---|---|
+| users.txt | `ROLE\|userId\|studentId\|name\|email\|password\|university\|faculty\|courseYear\|skills\|availability\|experience\|honours` |
+| posts.txt | TEAM：`TEAM\|id\|owner\|name\|desc\|OPEN/FORMED/CLOSED\|date\|category\|eventId\|skills\|availability\|maxMembers\|members`<br>LOST/FOUND：`LOST\|id\|owner\|title\|desc\|OPEN/RETURNED\|date\|category\|location\|dateFound\|photo`<br>SALE：`SALE\|id\|owner\|title\|desc\|AVAILABLE/SOLD\|date\|price\|condition\|category\|pickupLocation\|photo` |
+| join_requests.txt | `id\|teamId\|userId\|message\|PENDING/ACCEPTED/REJECTED\|date` |
+| events.txt | `id\|name\|date\|organiser\|details\|link\|VERIFIED/UNVERIFIED\|createdBy` |
+| calendar.txt | `id\|ownerId\|PERSONAL/TEAM\|title\|date\|start\|end\|PUBLIC/BUSY\|teamId\|NONE/WEEKLY\|repeatUntil` |
+| courses.txt | `userId\|code\|name\|attended\|total` |
+| assignments.txt | `id\|userId\|courseCode\|title\|YYYY-MM-DD\|DONE/NOT_DONE` |
+| resumes.txt | `userId\|dreamRole\|skills\|education\|experience\|projects\|SIMPLE/PROFESSIONAL` |
+| chat_history.txt | `userId\|time\|USER/AI\|text` |
+| campus_info.txt | `keyword1,keyword2\|answer`（**还是 `[SAMPLE]`，要换成 UM 官网的内容**） |
+| banned_words.txt | 一行一个 |
+| ai_log.txt | `yyyy-MM-dd HH:mm:ss\|userId\|feature\|reply` |
+| report.txt | Admin 产生的报告，自由格式 |
+| spectrum_import.txt | Spectrum 导入的示范行 |
+
+其他：
+- `uploads/`：照片，txt 里只存文件名。
+- `output/otp_outbox.txt`：模拟的 OTP 邮件。
+- `output/resume_<id>.txt`：生成的 résumé。
+
+### A3. API key 和设定（`config.txt`）
+- **key 放在 `config.txt`**：`API_KEY=sk-...`。这个文件在 `.gitignore` 里，绝对不能上传，也不能写进代码。
+- 新电脑：复制 `config.example.txt`，改名成 `config.txt`。
+- 其他设定：
+  - `AI_PROVIDER=ilmu`（也支援 openai / claude / gemini）
+  - `AI_MODEL=ilmu-mini-v3.3`（如果计划只包括写代码的模型，改用 `ilmu-glm-5.3-flash`）
+  - `AI_BASE_URL=`（只有 openai 要填）
+  - `AI_DAILY_LIMIT=0`（0 代表没有上限，是团队的决定）
+  - `PORT=8080`
+  - `SPECTRUM_TOKEN=`（还没用到）
+- 没有 key 或没有网络时：`AIHelper` 抛出 `AIServiceException`，每个 AI 功能都改用 Java fallback，网站照样能用。
+
+### A4. AI（`src/ai/`）
+| Class | 做什么 |
+|---|---|
+| `AIHelper` | **唯一**会连 AI 的 class。ILMU 用 OpenAI 格式：`https://api.ilmu.ai/v1/chat/completions`，加 `Authorization: Bearer`。用 HttpURLConnection，JSON 用 String 方法处理。错误码 401/402/429 会变成清楚的错误讯息。 |
+| `PromptGuard` | 输入不能是空的、不能超过 300 字、过滤违禁词，还有每日上限（0 = 不限） |
+| `AILogger` | 把每个 AI 回复写进 `ai_log.txt` |
+| `CampusAssistant` | 先用关键字分类（TEAM / EVENT / MARKET / LOST / SPECTRUM / FAQ），Java 先找资料，再交给 AI 写回答。找不到资料就抛 `NoInfoFoundException`，不会去问 AI |
+| `TeamFitAssistant` | 分数由 Java 计算（技能 70% + 时间 30%），AI 只负责写解释。`recommend` 给出前几名的队伍 |
+| `ResumeBuilder`、`StudyPlanner` | 生成 résumé 和 7 天学习计划 |
+
+对话记录存在 `chat_history.txt`。
+
+### A5. API 接口（`/api/<group>/<action>`）
+- **auth / profile**（`AuthApi`）：me, sendcode, verify, login, logout, save, password, view
+- **teams / events**（`TeamApi`）：list, detail, create, join, respond, confirm, close, delete, fit, recommend, applicantfree, categories, upcoming, add
+- **lost / market**（`PostApi`）：list, detail, create, edit, close, delete, contact
+- **spectrum / calendar / resume**（`StudyApi`）：
+  - spectrum：all, addcourse, attendance, deletecourse, addassignment, done, deleteassignment, import, planner
+  - calendar：week, addactivity, editactivity, deleteactivity
+  - resume：getresume, saveresume, generate, deleteresume
+- **home / assistant**（`HomeApi`）：dashboard, ask, history, clear
+- **admin**（`AdminApi`）：overview, posts, deletepost, users, deleteuser, unlock, faq, addfaq, deletefaq, events, verifyevent, editevent, deleteevent, report, ailog
+
+### A6. 继承和异常
+- **5 个继承结构**：`User`、`Post`、`CalendarEntry`、`ApiHandler`、`CampuslyException`。
+- **11 个自定义异常**：AIServiceException、InvalidInputException、NoInfoFoundException、LoginFailedException、DuplicateAccountException、ArrayFullException、UnauthorizedException、NotFoundException、AILimitExceededException、ScheduleConflictException（加上父类 `CampuslyException`）。
+- 测试：`test/BackendTest.java` 81 passed。要在复制出来的资料上跑，不要用真的 `data/`。
+
+---
+
+## B. UI → backend 变更记录（每次改 UI/UX 都要加一条）
+| 日期 | UI 改了什么 | backend 要改吗 | 状态 |
+|---|---|---|---|
+| 2026-11-28 | Welcome 改成一整页长页面（Home / Product / About / Contact），加动态背景和滑动动画（`ui ux design prompt.md`） | **不用**。都是静态内容，Log in 和 Sign up 照样用现有的 `auth/*` | — |
+| 2026-11-28 | Auth v2：新的 Log in / Create account（3D 卡片、拉开帘子、翻面、8 个错误画面） | **几乎不用**：登入和注册照样用 `auth/login`、`auth/sendcode`、`auth/verify`；密码最少 6 个字已经有了；7 个错误讯息跟 Java 的完全一样（`UserManager`、`OtpService`）。**只有一个不同**：设计里写 "Please enter a valid email."，Java 写的是 "Please enter a valid email, e.g. name@siswa.um.edu.my or name@gmail.com."（`UserManager.java:113`）。**2026-11-28 决定：保留 Java 的长版本**，Java 不改，Figma 的 Invalid email 画面已经改成长版本。3D、帘子、翻面都只是前端效果 | 完成 |
+| 2026-11-29 | 登入后的界面换成用户提供的 "galaxy hub"（`web/app.js` + `app.css` + `galaxy.js`） | **不用改 Java**：用的 API 跟原本完全一样（已对照过）。用户给的那份 `src` 跟我们的只有一处不同：`Main.java` 的默认 port 是 9000，我们是 8080。这个没有拿过来，因为 `config.txt` 本来就有设 `PORT`。同一天曾还原过一次，之后按用户要求换回 galaxy 版，**现在用的就是 galaxy 版** | 完成 |
+| 2026-11-30 | Galaxy hub 微调：左上 `campusly` logo 跟 Welcome 一样大；星系粒子变密（1600 颗），登入后每一页背景都有粒子；Constellation Hall 移位，不再被标题和 Mission brief 挡住 | **不用改 Java**：只改了 `app.css`、`app.js` 的 logo 文字和 `galaxy.js` 的画图参数 | 完成 |
+| 2026-12-01 | 团队时间表直接写出时间；Spectrum 改成每周课程时间表（去掉出席率），上课前 15 分钟提醒；课程自动进 Calendar；Calendar 允许重叠并用 ! 标出；Résumé 改成 Harvard 格式（PDF + Word） | **有改 Java**：新 `ClassSession`、`ClassEntry extends CalendarEntry`、`ResumeEntry`（抽象）→ `EducationEntry`/`ExperienceEntry`/`ProjectEntry`/`SkillGroup`、新的 `Resume`；新档案 `classes.txt`、`resume_entries.txt`；`courses.txt` 变成 `studentId|code|name`；`resumes.txt` 变成联络资料那一行。新 API：`spectrum/addclass`、`spectrum/deleteclass`、`resume/polish`；`resume/saveresume` 只收一个 `data`，并回传 Résumé check；删掉 `spectrum/attendance`、`resume/generate`。`ScheduleConflictException` 现在只在两堂课同一时间时抛出。BackendTest：102 passed | 完成 |
+| 2026-11-30 | 登入后每一页背景改成 Welcome 页的星空粒子（React Galaxy，`#app-bg`）；修好 Welcome 点 Home 回去变白（WebGL context 被浏览器丢掉，现在会自动重建） | **不用改 Java**：只改前端（`index.html`、`app.css`、`app.js`、`galaxy.js`、React bundle）。`HttpApiServer` 本来就会送 `dist/*.js`、`*.css` | 完成 |
+| 2026-11-28 | **v3 Galaxy 改版**：Welcome、Log in、Create account 改成暗色宇宙风格，用 React + motion + three.js 写。打包好的 `web/dist/campusly-react.js` 和 `.css` 会放进项目 | **不用改 Java**：打包出来的只有 `.js` 和 `.css`，`HttpApiServer` 本来就认得这两种文件类型，所以上面那条 `.mjs/.glb` 暂时用不到。API 照旧：`auth/login`（参数 login、password）、`auth/sendcode`（email、password、confirm，回传 `demoCode`）、`auth/verify`（再加上 code）、`auth/me`。Node 只有开发的人重新打包时才需要，`web/react-src/node_modules` 已加进 `.gitignore` | 完成 |
+| 2026-11-28 | Auth v2 补上所有状态：Empty field、Last attempt、Now locked、Password too short、No code sent、Code sent / Code entered | **不用改**：讯息都跟 Java 一字不差。`UserManager.login`：第 145、164、166 行；`validateNewAccount`：第 116 行；`OtpService.verify`：第 46 行。Code sent 画面显示的 demo code 和 "expires in" 时间，就是 `auth/sendcode` 现在回传的 `demoCode` 加上 5 分钟有效期（`OtpService`） | 完成 |
+| 2026-11-28 | 前端决定可以用 **React + motion + three.js**（放在 `web/vendor/`，不用 npm build） | **要小改 Java**：`HttpApiServer.contentType()`（约第 181 行）现在只认得 html、css、js、png、jpg、svg。要加上 `.mjs` → `text/javascript`、`.glb` → `model/gltf-binary`、`.wasm` → `application/wasm`、`.json` → `application/json`、`.webp` → `image/webp`，不然浏览器会拒绝载入 module 和 3D 模型。其他的 API、txt、规则都不用改。"只要 JDK 就能跑"还是成立，因为 library 都放在本地 | 做网页时改 |
+| 2026-11-28 | Contact 表单（Name、Email、Topic、Message） | **现在不用**，按 Send 只显示 demo 提示。以后如果要真的存：加 `ContactApi` + `messages.txt`（`id\|name\|email\|topic\|message\|time\|NEW/READ`），Admin 再加一个查看页面 | 未来改进 |
+
+---
+
+## C. 旧的计划和决定（2026-11-25 ~ 11-26，保留作记录）
 
 ## 给下一个 session：开始前先读这些
 1. **项目规则**：`CLAUDE.md`（这个文件夹里，是官方规则和团队决定的完整版本）。最重要的几条：
@@ -25,7 +126,7 @@
      ```
    - 现在的结果是 79 passed, 0 failed。改完代码后要再跑一次，并为新功能加测试。
 7. **不要碰 `config.txt` 里的 key**，也不要把 key 显示出来。
-8. 用户已经在 `data/users.txt` 加了自己的帐号（第 4 行），不要删掉。
+8. 用户自己的帐号在 `data/users.txt`（现在是 U0009），不要删掉。
 
 ## 0. 目前已完成
 - Java backend 完成，放在 `C:\WIX1002-FOP\fop hackathon`：46 个 class，不用 Collections，只用数组 + 计数器，资料存在 txt。
@@ -344,3 +445,20 @@ Figma prompt 在 `figma prompt teammate 20261126.md`（Claude 先检查了 Figma
 - ILMU Models: https://docs.ilmu.ai/docs/models/overview
 - ILMU Pricing: https://docs.ilmu.ai/docs/models/pricing.md
 - ILMU Rate limits: https://docs.ilmu.ai/docs/platform/rate-limits.md
+
+
+### 2026-12-01 新档案格式（Spectrum 课表 + Harvard 履历）
+| 档案 | 格式 | 例子 |
+|---|---|---|
+| `courses.txt` | `studentId\|code\|name` | `U0001\|WIX1002\|Fundamentals of Programming` |
+| `classes.txt` | `id\|studentId\|courseCode\|LECTURE/TUTORIAL/LAB/OTHER\|MON..SUN\|start\|end\|location\|ONLINE/OFFLINE` | `K0001\|U0001\|WIX1002\|LECTURE\|MON\|10:00\|12:00\|DK1, FSKTM\|OFFLINE` |
+| `resumes.txt` | `studentId\|fullName\|email\|phone\|location\|linkedin\|website\|updatedAt` | `U0001\|Ali Tan\|ali@siswa.um.edu.my\|…` |
+| `resume_entries.txt` | `studentId\|EDU/EXP/PROJ/SKILL\|a\|b\|c\|d\|start\|end\|bullets`（bullets 用 `\n` 分开） | `U0001\|EXP\|Grab\|Intern\|KL\|\|2025-06\|PRESENT\|Built …` |
+| `spectrum_import.txt` | 课：`code\|name\|type\|day\|start\|end\|location\|mode`；功课：`code\|name\|title\|YYYY-MM-DD` | 见档案开头的说明 |
+
+规则（Java）：
+- 课只能在 07:00–23:00；offline 一定要填地点；两堂课同一时间 → `ScheduleConflictException`。
+- 其他活动可以重叠，`CalendarManager.markOverlaps()` 会写进 `overlap`。
+- 履历的日期格式是 `2024-09`、`2024`、`PRESENT` 或 `EXPECTED 2027-06`。每段最多 8 个 bullet，每个最多 300 字，整份最多 40 段。
+- Résumé check 由每个子类的 `checkProblems()` 加上 `Resume.check()` 产生。
+- AI 只用来改写单一 bullet（`ResumeBuilder.polish`），没有 key 时由 Java `tidy()` 处理。

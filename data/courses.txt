@@ -1,3 +1,4 @@
-U0001|WIX1002|Fundamentals of Programming|11|12
-U0001|WIA1002|Data Structures|7|10
-U0001|WIX2001|Thinking and Communication Skills|12|12
+U0001|WIX1002|Fundamentals of Programming
+U0001|WIA1002|Data Structures
+U0001|WIX2001|Thinking and Communication Skills
+U0009|WIX1002|FOP

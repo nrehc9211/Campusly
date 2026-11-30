@@ -85,7 +85,7 @@ public class ServiceHub {
         ai = new AIHelper(config);
         guard = new PromptGuard(config);
         assistant = new CampusAssistant(faq, posts, teams, events, courses, ai, guard);
-        resumeBuilder = new ResumeBuilder(resumes, ai, guard);
+        resumeBuilder = new ResumeBuilder(ai, guard);
         planner = new StudyPlanner(courses, ai, guard);
         teamFit = new TeamFitAssistant(teams, ai, guard);
         reports = new ReportGenerator(users, posts, teams, courses, faq, events);

@@ -11,7 +11,6 @@ import manager.PostManager;
 import manager.TeamManager;
 import model.AIResult;
 import model.Assignment;
-import model.Course;
 import model.Event;
 import model.FaqEntry;
 import model.LostFoundPost;
@@ -122,15 +121,15 @@ public class CampusAssistant {
         }
         if (has(q, SPECTRUM_WORDS) && student != null) {
             Assignment[] due = courses.getUpcoming(student.getId(), 14);
-            Course[] low = courses.getLowAttendanceCourses(student.getId());
-            if (due.length > 0 || low.length > 0) {
+            model.ClassSession[] cls = courses.getClassesFor(student.getId());
+            if (due.length > 0 || cls.length > 0) {
                 info.append("This student's own Spectrum data:\n");
                 for (int i = 0; i < due.length; i++) {
                     info.append("- ").append(due[i].getCourseCode()).append(" ").append(due[i].getTitle())
                         .append(" due ").append(due[i].getDueDate()).append('\n');
                 }
-                for (int i = 0; i < low.length; i++) {
-                    info.append("- Attendance below 80% in ").append(low[i].getCode()).append('\n');
+                for (int i = 0; i < cls.length; i++) {
+                    info.append("- Weekly class: ").append(cls[i].getSummary()).append('\n');
                 }
             }
         }
