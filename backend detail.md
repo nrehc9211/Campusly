@@ -73,7 +73,7 @@
 - **lost / market**（`PostApi`）：list, detail, create, edit, close, delete, contact
 - **spectrum / calendar / resume**（`StudyApi`）：
   - spectrum：all, addcourse, attendance, deletecourse, addassignment, done, deleteassignment, import, planner
-  - calendar：week, addactivity, editactivity, deleteactivity
+  - calendar：week, range, addactivity, editactivity, deleteactivity
   - resume：getresume, saveresume, generate, deleteresume
 - **home / assistant**（`HomeApi`）：dashboard, ask, history, clear
 - **admin**（`AdminApi`）：overview, posts, deletepost, users, deleteuser, unlock, faq, addfaq, deletefaq, events, verifyevent, editevent, deleteevent, report, ailog
@@ -88,6 +88,10 @@
 ## B. UI → backend 变更记录（每次改 UI/UX 都要加一条）
 | 日期 | UI 改了什么 | backend 要改吗 | 状态 |
 |---|---|---|---|
+| 2026-12-01 | 出席率总数固定 13；低于 80% 的课程卡变红；主页 Spectrum 旁边每门低于 80% 的课就有一颗红色彗星；助手页的星球在左右正中、对话框在右 | **有改 Java**：`Course.TOTAL_CLASSES = 13`，`setAttendance(code, attended)` 不再收 total；旧资料载入时换算成 13 堂。`spectrum/attendance` 只收 code、attended。BackendTest：125 passed | 完成 |
+| 2026-11-30 | 第三轮：助手页换成小行星；Teammate finder 变成飘浮的星球（划过看摘要，点进详情）；Spectrum 拿掉 weekly timetable 区块（课程卡里的上课时间还在）；失物、二手加照片；résumé 空的部分显示灰色范例（不会印出来）；Calendar 可以连 Google | **有改 Java**：新 `GoogleActivity extends CalendarEntry`（calendar.txt 类型 GOOGLE）、`GoogleCalendarService`（`user_calendars.txt`：`userId\|网址`，不可提交；只允许 calendar.google.com，不跟随转址）、`IcsReader`（RRULE、EXDATE、时区，只用 String 和数组）、`CalendarSyncException`。新 API `calendar/google`、`googleconnect`、`googlesync`、`googleimport`、`googledisconnect`。照片在 `uploads/`，交 zip 时要一起放。新示范资料：4 个 mock deadline、5 个队伍、ILMU AI Hackathon（日期是假的）。BackendTest：125 passed | 完成 |
+| 2026-11-30 | 第二轮：每页顶部有 Enter API key；右下角换成小行星；登入后每页都用同一个星系背景，换页淡出淡入；Welcome 的 Get started 改成拖星星进黑洞（也可以点），各段落溶接，没有切面；所有红色按钮改成宇宙风格 | **有改 Java**：新 `manager.ApiKeyManager`（平行数组，`user_keys.txt`：`userId\|key`，已加进 .gitignore，不可提交）；`AIHelper.ask(prompt, userId)` 先用用户自己的 key，固定 ILMU `https://api.ilmu.ai/v1` + `ilmu-glm-5.3-flash`；新 API `auth/savekey`（先测试再存）、`auth/removekey`；`auth/me` 多回传 `aiKeyLast4`；删除用户时一起删 key。résumé 的 Word 代码分成 `dist/resume-docx.js`。BackendTest：114 passed | 完成 |
+| 2026-11-30 | 按 `Untitled 32.pdf` 的手写意见修改：主页用 Welcome 的星系、标题变小、边缘变暗、Reminders 移到右上、点一下直接进入；出席率低于 80% 时 Spectrum 旁边有红色流星；每一页右下角有卡通 AI 助手；Calendar 加小月历、今日 event、day/week/month/year、现在时间线、.ics 上传，删掉 View someone’s availability；Campus assistant 整页重做 | **有改 Java**：`courses.txt` 变回 `studentId\|code\|name\|attended\|total`（旧的三格也能读）；`Course` 加出席率；`CourseManager.setAttendance`、`getLowAttendance`；新 API `spectrum/attendance`、`calendar/range`；`home/dashboard` 多回传 `lowAttendance`。新前端档案 `dist/hub-disc.js`（`react-src/src/hubDisc.jsx`）。BackendTest：108 passed | 完成 |
 | 2026-11-28 | Welcome 改成一整页长页面（Home / Product / About / Contact），加动态背景和滑动动画（`ui ux design prompt.md`） | **不用**。都是静态内容，Log in 和 Sign up 照样用现有的 `auth/*` | — |
 | 2026-11-28 | Auth v2：新的 Log in / Create account（3D 卡片、拉开帘子、翻面、8 个错误画面） | **几乎不用**：登入和注册照样用 `auth/login`、`auth/sendcode`、`auth/verify`；密码最少 6 个字已经有了；7 个错误讯息跟 Java 的完全一样（`UserManager`、`OtpService`）。**只有一个不同**：设计里写 "Please enter a valid email."，Java 写的是 "Please enter a valid email, e.g. name@siswa.um.edu.my or name@gmail.com."（`UserManager.java:113`）。**2026-11-28 决定：保留 Java 的长版本**，Java 不改，Figma 的 Invalid email 画面已经改成长版本。3D、帘子、翻面都只是前端效果 | 完成 |
 | 2026-11-29 | 登入后的界面换成用户提供的 "galaxy hub"（`web/app.js` + `app.css` + `galaxy.js`） | **不用改 Java**：用的 API 跟原本完全一样（已对照过）。用户给的那份 `src` 跟我们的只有一处不同：`Main.java` 的默认 port 是 9000，我们是 8080。这个没有拿过来，因为 `config.txt` 本来就有设 `PORT`。同一天曾还原过一次，之后按用户要求换回 galaxy 版，**现在用的就是 galaxy 版** | 完成 |

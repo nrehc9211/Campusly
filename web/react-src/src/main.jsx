@@ -34,5 +34,4 @@ export function mountBackground(el) {
   return { unmount() { root.unmount(); } };
 }
 
-/** Harvard résumé -> Word file (used by the Résumé page in app.js). */
-export { resumeDocxBlob } from './resumeDocx.js';
+// The résumé -> Word code is its own bundle (dist/resume-docx.js, from resumeDocx.js).

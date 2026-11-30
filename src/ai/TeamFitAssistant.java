@@ -43,7 +43,7 @@ public class TeamFitAssistant {
             + "For each team below write exactly one short sentence (start with the team name and a colon) "
             + "telling the student why it could fit. Use ONLY these facts and do not change any number:\n" + facts;
         try {
-            String reply = ai.ask(prompt);
+            String reply = ai.ask(prompt, s.getId());
             AILogger.log(s.getId(), "TEAM_FIT", reply);
             return new AIResult(reply, true, null);
         } catch (AIServiceException e) {
@@ -59,7 +59,7 @@ public class TeamFitAssistant {
             + "In 2-3 sentences, tell the student how well they fit this team, using ONLY these facts "
             + "(do not change any number):\n" + fit.toText();
         try {
-            String reply = ai.ask(prompt);
+            String reply = ai.ask(prompt, s.getId());
             AILogger.log(s.getId(), "TEAM_FIT", reply);
             return new AIResult(fit.toText() + "\n\n" + reply, true, null);
         } catch (AIServiceException e) {

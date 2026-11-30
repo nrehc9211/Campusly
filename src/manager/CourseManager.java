@@ -46,7 +46,18 @@ public class CourseManager {
             if (f.length < 3 || courseCount == MAX_COURSES) {
                 continue;
             }
-            courses[courseCount] = new Course(f[0], f[1], f[2]);   // old lines had attendance after the name: ignored
+            courses[courseCount] = new Course(f[0], f[1], f[2]);
+            if (f.length >= 5) {                                   // lines without attendance still load
+                try {
+                    int a = parseCount("Classes attended", f[3]);
+                    int t = parseCount("Classes held", f[4]);
+                    if (t > 0 && a <= t) {                 // older totals are changed to "out of 13"
+                        courses[courseCount].setAttendance(a * Course.TOTAL_CLASSES / t);
+                    }
+                } catch (InvalidInputException e) {
+                    System.out.println("[CourseManager] Ignored broken attendance numbers in courses.txt");
+                }
+            }
             courseCount++;
         }
         classCount = 0;
@@ -145,6 +156,52 @@ public class CourseManager {
         courseCount++;
         save();
         return course;
+    }
+
+    /** Reads a whole number 0-200. */
+    private static int parseCount(String label, String text) throws InvalidInputException {
+        try {
+            int n = Integer.parseInt(text == null ? "" : text.trim());
+            if (n >= 0 && n <= 200) {
+                return n;
+            }
+        } catch (NumberFormatException e) {
+            // same message below
+        }
+        throw new InvalidInputException(label + " must be a whole number from 0 to " + Course.TOTAL_CLASSES + ".");
+    }
+
+    /** Saves how many of the 13 classes the student attended. */
+    public void setAttendance(Student s, String code, String attended)
+            throws NotFoundException, InvalidInputException {
+        int idx = indexOfCourse(s.getId(), code == null ? "" : code);
+        if (idx == -1) {
+            throw new NotFoundException("You have no course " + code + ".");
+        }
+        int a = parseCount("Classes attended", attended);
+        if (a > Course.TOTAL_CLASSES) {
+            throw new InvalidInputException("Classes attended cannot be more than " + Course.TOTAL_CLASSES + ".");
+        }
+        courses[idx].setAttendance(a);
+        save();
+    }
+
+    /** This student's courses with attendance below 80%. */
+    public Course[] getLowAttendance(String studentId) {
+        Course[] all = getCoursesFor(studentId);
+        Course[] tmp = new Course[all.length];
+        int n = 0;
+        for (int i = 0; i < all.length; i++) {
+            if (all[i].isAttendanceLow()) {
+                tmp[n] = all[i];
+                n++;
+            }
+        }
+        Course[] result = new Course[n];
+        for (int i = 0; i < n; i++) {
+            result[i] = tmp[i];
+        }
+        return result;
     }
 
     /** The name of one of this student's courses, or the code itself if it is unknown. */

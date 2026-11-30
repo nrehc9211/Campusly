@@ -37,6 +37,8 @@ public class FileManager {
     public static final String CHAT_FILE = DATA_DIR + "/chat_history.txt";
     public static final String UPLOADS_DIR = "uploads";
     public static final String CONFIG_FILE = "config.txt";
+    public static final String USER_KEYS_FILE = "user_keys.txt";   // API keys typed in by users: never submit or upload
+    public static final String USER_CALENDARS_FILE = "user_calendars.txt";   // secret Google addresses: never submit or upload
     public static final String OTP_OUTBOX_FILE = OUTPUT_DIR + "/otp_outbox.txt";
 
     /**

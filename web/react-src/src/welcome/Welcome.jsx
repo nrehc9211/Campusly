@@ -1,11 +1,12 @@
-// Welcome page (v3 galaxy). Sections are sticky full-screen pages: each new page slides up OVER
-// the previous one while it grows from 0.88 to 1, and the covered page darkens.
+// Welcome page (v3 galaxy). One galaxy stays behind the whole page; while you scroll, each section
+// dissolves into the next one, so there is no edge between them.
 import { createRef, forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react';
 import Galaxy from '../components/Galaxy.jsx';
 import FlipCard from '../components/FlipCard.jsx';
 import InfiniteSpiral from '../components/InfiniteSpiral.jsx';
-import SpiderButton from '../components/SpiderButton.jsx';
+import CosmicButton from '../components/CosmicButton.jsx';
+import BlackHoleStart from './BlackHoleStart.jsx';
 import Icon from '../components/Icon.jsx';
 import BigBangGalaxy, { BANG_CENTER } from './BigBangGalaxy.jsx';
 import ParticleText from '../components/ParticleText.jsx';
@@ -13,18 +14,6 @@ import { PortalGlyph } from './PortalGlyph.jsx';
 import Preview from './Previews.jsx';
 import { CONTACT, HOME, PRODUCTS, PRODUCT_INTRO, STORIES } from '../content.js';
 import './welcome.css';
-
-/* ---------- a Galaxy that only exists while its page is near the screen (saves WebGL contexts) ---------- */
-function LazyGalaxy(props) {
-  const ref = useRef(null);
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const io = new IntersectionObserver(es => setOn(es.some(e => e.isIntersecting)), { rootMargin: '60% 0px' });
-    io.observe(ref.current);
-    return () => io.disconnect();
-  }, []);
-  return <div ref={ref} className="bg-galaxy" aria-hidden="true">{on && <Galaxy transparent clickWarp={false} dpr={1.25} {...props} />}</div>;
-}
 
 /* ---------- fade-in + staggered entrance for cards ---------- */
 const fadeUp = { hidden: { opacity: 0, y: 32 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.2, 0.8, 0.2, 1] } } };
@@ -41,13 +30,22 @@ function Stagger({ as = 'div', className, children, gap = 0.09, delay = 0.05, am
 function Item({ as = 'div', ...props }) { const M = motion[as]; return <M variants={fadeUp} {...props} />; }
 
 /* ---------- sticky stacking page ---------- */
-const Stack = forwardRef(function Stack({ id, index, nextRef, anchorRef, className = '', children, label, hold }, ref) {
+const Stack = forwardRef(function Stack({ id, index, anchorRef, nextAnchor, className = '', children, label, hold }, ref) {
   const reduce = useReducedMotion();
-  const { scrollYProgress: enter } = useScroll({ target: ref, offset: ['start end', 'start start'] });
-  const { scrollYProgress: covered } = useScroll({ target: nextRef, offset: ['start end', 'start start'] });
-  const scale = useTransform(enter, [0, 1], [0.88, 1]);
-  const radius = useTransform(enter, [0, 1], [44, 0]);
-  const dim = useTransform(covered, [0, 1], [0, 0.62]);
+  const { scrollY } = useScroll();
+  const smooth = useSpring(scrollY, { stiffness: 220, damping: 38, mass: 0.5 });
+  const y0 = reduce ? scrollY : smooth;
+  // 0 = this section is one screen below, 1 = it fills the screen (the anchors are not sticky, so offsetTop is stable)
+  const part = a => y => a?.current ? Math.max(0, Math.min(1, (y - a.current.offsetTop) / window.innerHeight + 1)) : 0;
+  const enter = useTransform(y0, y => index === 0 ? 1 : part(anchorRef)(y));
+  const leave = useTransform(y0, part(nextAnchor));
+  const fadeIn = useTransform(enter, [0.46, 0.92], [0, 1]);
+  const fadeOut = useTransform(leave, [0.08, 0.5], [1, 0]);
+  const opacity = useTransform([fadeIn, fadeOut], ([a, b]) => Math.min(a, b));
+  const y = useTransform([enter, leave], ([a, b]) => reduce ? 0 : (1 - a) * -120 - b * 70);
+  const scale = useTransform(leave, [0, 0.6], [1, reduce ? 1 : 0.95]);
+  const visibility = useTransform(opacity, o => o < 0.01 ? 'hidden' : 'visible');
+  const pointerEvents = useTransform(opacity, o => o < 0.5 ? 'none' : 'auto');
   const [top, setTop] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -57,10 +55,8 @@ const Stack = forwardRef(function Stack({ id, index, nextRef, anchorRef, classNa
   }, [ref]);
   return (<>
     <div className="w-anchor" ref={anchorRef} id={'w-' + id} />
-    <motion.section ref={ref} aria-label={label} className={'stack ' + className}
-      style={{ top, zIndex: index + 1, scale: reduce || index === 0 ? 1 : scale, borderRadius: reduce || index === 0 ? 0 : radius }}>
-      {children}
-      <motion.div className="stack-dim" style={{ opacity: reduce ? 0 : dim }} aria-hidden="true" />
+    <motion.section ref={ref} aria-label={label} className={'stack ' + className} style={{ top, zIndex: index + 1, pointerEvents, visibility }}>
+      <motion.div className="stack-in" style={{ opacity, y, scale }}>{children}</motion.div>
     </motion.section>
     {hold && <div className="w-hold" aria-hidden="true" />}
   </>);
@@ -91,7 +87,7 @@ function Nav({ active, goSection, go }) {
       </nav>
       <div className="w-actions">
         <button type="button" className="g-btn ghost" onClick={() => go('#/login')}>Log in</button>
-        <SpiderButton size="sm" onClick={() => go('#/signup')}>Get started</SpiderButton>
+        <CosmicButton size="sm" onClick={() => go('#/signup')}>Get started</CosmicButton>
       </div>
     </header>
     <motion.div className={'w-progress' + (hidden ? ' top' : '')} style={{ scaleX: progress }} role="progressbar" aria-label="Page scroll progress" />
@@ -117,7 +113,6 @@ function Home({ go, goSection }) {
   const pick = key => { if (locked === key) goSection(key); else setLocked(key); };
   return (
     <div className="home">
-      <LazyGalaxy density={0.8} glowIntensity={0.22} starSpeed={0.15} speed={0.6} mouseRepulsion={false} intro={false} twinkleIntensity={0.5} saturation={0.4} hueShift={230} opacity={0.75} />
       <BigBangGalaxy products={PRODUCTS} active={shown} onHover={setHover} onPick={pick} onReady={() => setReady(true)} />
       {particles && (<>
         {/* React Bits ParticleText: each line is drawn by particles that burst out of the Big Bang point */}
@@ -134,7 +129,7 @@ function Home({ go, goSection }) {
         <h1><span ref={line1Ref}>{HOME.title1}</span><span ref={line2Ref} className="grad">{HOME.title2}</span></h1>
         <p className="fade">{HOME.sub}</p>
         <div className="row fade">
-          <SpiderButton size="lg" onClick={() => go('#/signup')}>{HOME.primary}<Icon name="arrow" size={18} /></SpiderButton>
+          <BlackHoleStart label={HOME.primary} onEnter={() => go('#/signup')} />
           <button type="button" className="g-btn ghost lg" onClick={() => go('#/login')}>{HOME.secondary}</button>
         </div>
         <div className="hint mono fade">GALACTIC HUB // HOVER OR SELECT ANY CELESTIAL PORTAL</div>
@@ -148,12 +143,12 @@ function Home({ go, goSection }) {
               <div className="mono small">{p.tile.toUpperCase()}</div>
               <p>{p.desc}</p>
               <ul>{p.feats.map(f => <li key={f}><Icon name="check" size={14} color={p.color} />{f}</li>)}</ul>
-              <SpiderButton block onClick={() => goSection(p.key)}>Explore {p.name}<Icon name="arrow" size={16} /></SpiderButton>
+              <CosmicButton block onClick={() => goSection(p.key)}>Explore {p.name}<Icon name="arrow" size={16} /></CosmicButton>
               {locked === p.key && <div className="mono small dim">LOCKED · CLICK THE PORTAL AGAIN TO ENTER</div>}
             </>) : (<>
               <div className="mono eyebrow">SECTOR-00 // THE GALAXY HUB</div>
               <h3>Six worlds, one campus.</h3>
-              <p>Every glowing portal is a Campusly tool. Hover one to read about it, click to lock it, click again to fly there.</p>
+              <p>Every glowing portal is a Campusly tool. Hover one to read about it, click it twice to fly there.</p>
             </>)}
           </motion.aside>
         )}
@@ -180,7 +175,6 @@ function ProductIntro({ goSection }) {
   const onFlip = id => isBack => setFlipped(prev => { const n = new Set(prev); if (isBack) n.add(id); else n.delete(id); return n; });
   return (
     <div className="page intro">
-      <LazyGalaxy density={1} glowIntensity={0.3} starSpeed={0.4} hueShift={250} saturation={0.5} twinkleIntensity={0.4} mouseRepulsion repulsionStrength={1.5} intro={false} />
       <div className="spiral-wrap">
         <InfiniteSpiral items={SPIRAL_ITEMS} paused={paused} pauseOnHover={false} animationMode="auto" speed={0.42}
           radius={400} cardWidth={230} cardHeight={290} verticalSpacing={112} perspective={1400} cardsPerTurn={6}
@@ -204,7 +198,7 @@ function ProductIntro({ goSection }) {
                   <p>{p.short}</p>
                   <p className="dim">{p.desc}</p>
                   <span onPointerDown={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} style={{ marginTop: 'auto', display: 'block' }}>
-                    <SpiderButton block size="sm" onClick={e => { e.stopPropagation(); goSection(p.key); }}>Explore<Icon name="arrow" size={15} /></SpiderButton>
+                    <CosmicButton block size="sm" onClick={e => { e.stopPropagation(); goSection(p.key); }}>Explore<Icon name="arrow" size={15} /></CosmicButton>
                   </span>
                 </div>}
             />
@@ -273,14 +267,13 @@ function ProductPage({ p, i, go }) {
   const flip = i % 2 === 1;
   return (
     <div className={'page product' + (flip ? ' flip' : '')} style={{ '--c': p.color, '--g': p.glow }}>
-      <LazyGalaxy starColors={p.stars} density={0.9} glowIntensity={0.28} starSpeed={0.35} twinkleIntensity={0.4} mouseRepulsion repulsionStrength={1.2} intro={false} rotationSpeed={0.05} />
       {p.key === 'spectrum' && <FallingTimetable />}
       <Stagger className="product-copy" gap={0.08}>
         <Item className="mono eyebrow"><PortalGlyph kind={p.key} color={p.color} size={22} />{p.num} · {p.name.toUpperCase()} · {p.portal.toUpperCase()}</Item>
         <Item as="h2">{p.title}</Item>
         <Item as="p">{p.desc}</Item>
         <Stagger as="ul" gap={0.1}>{p.feats.map(f => <Item as="li" key={f}><span className="ck"><Icon name="check" size={13} color={p.color} stroke={3} /></span>{f}</Item>)}</Stagger>
-        <Item><SpiderButton size="lg" onClick={() => go('#/signup')}>Try {p.name}<Icon name="arrow" size={18} /></SpiderButton></Item>
+        <Item><CosmicButton size="lg" onClick={() => go('#/signup')}>Try {p.name}<Icon name="arrow" size={18} /></CosmicButton></Item>
       </Stagger>
       <Stagger amount={0.2} delay={0.25}><Item><Preview p={p} /></Item></Stagger>
     </div>
@@ -291,7 +284,6 @@ function ProductPage({ p, i, go }) {
 function About() {
   return (
     <div className="page about">
-      <LazyGalaxy density={0.9} glowIntensity={0.25} starSpeed={0.25} hueShift={200} saturation={0.4} mouseRepulsion={false} intro={false} />
       <Stagger className="intro-head">
         <Item className="mono eyebrow">ABOUT US</Item>
         <Item as="h2">Why we built <span className="grad">Campusly</span></Item>
@@ -313,7 +305,6 @@ function Contact({ toast }) {
   const [topic, setTopic] = useState(CONTACT.topics[0]);
   return (
     <div className="page contact">
-      <LazyGalaxy density={0.8} glowIntensity={0.25} starSpeed={0.2} hueShift={160} saturation={0.4} mouseRepulsion intro={false} />
       <Stagger className="contact-copy">
         <Item className="mono eyebrow">CONTACT</Item>
         <Item as="h2">{CONTACT.title}</Item>
@@ -326,7 +317,7 @@ function Contact({ toast }) {
         <div className="lbl">Topic</div>
         <div className="chips">{CONTACT.topics.map(t => <button type="button" key={t} className={topic === t ? 'on' : ''} onClick={() => setTopic(t)} aria-pressed={topic === t}>{t}</button>)}</div>
         <label>Message<textarea name="message" rows="4" placeholder="Tell us what’s on your mind…" /></label>
-        <SpiderButton type="submit" block size="lg">Send message<Icon name="arrow" size={16} /></SpiderButton>
+        <CosmicButton type="submit" block size="lg">Send message<Icon name="arrow" size={16} /></CosmicButton>
         <small className="dim">Demo only – messages are not sent anywhere yet.</small>
       </motion.form>
     </div>
@@ -340,6 +331,7 @@ export default function Welcome({ section, go, toast }) {
   const anchors = useMemo(() => ids.map(() => createRef()), [ids]);
   const footRef = useRef(null);
   const [active, setActive] = useState('home');
+  const [glow, setGlow] = useState('#3b38c8');   // colour of the section on screen
   const first = useRef(true);
 
   // scroll to the section in the URL (#/welcome/<section>)
@@ -357,6 +349,7 @@ export default function Welcome({ section, go, toast }) {
       const y = window.scrollY + window.innerHeight * 0.4;
       let cur = 'home';
       anchors.forEach((a, i) => { if (a.current && a.current.offsetTop <= y) cur = ids[i]; });
+      setGlow(PRODUCTS.find(p => p.key === cur)?.glow || '#3b38c8');
       setActive(PRODUCTS.some(p => p.key === cur) ? 'product' : cur);
     };
     f(); window.addEventListener('scroll', f, { passive: true });
@@ -381,10 +374,14 @@ export default function Welcome({ section, go, toast }) {
   return (
     <MotionConfig reducedMotion="user">
     <div className="welcome">
+      <div className="w-sky" aria-hidden="true">
+        <Galaxy transparent clickWarp={false} dpr={1.25} density={1} glowIntensity={0.28} starSpeed={0.3} hueShift={240} saturation={0.45} twinkleIntensity={0.4} mouseRepulsion={false} intro={false} />
+        <div className="w-tint" style={{ '--g': glow }} />
+      </div>
       <Nav active={active} goSection={goSection} go={go} />
       <div className="stack-wrap">
         {pages.map((node, i) => (
-          <Stack key={ids[i]} id={ids[i]} index={i} ref={refs[i]} anchorRef={anchors[i]} nextRef={i + 1 < refs.length ? refs[i + 1] : footRef}
+          <Stack key={ids[i]} id={ids[i]} index={i} ref={refs[i]} anchorRef={anchors[i]} nextAnchor={anchors[i + 1]}
             className={'s-' + ids[i]} label={labels[i]} hold={i + 1 < pages.length}>{node}</Stack>
         ))}
       </div>

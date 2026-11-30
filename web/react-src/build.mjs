@@ -17,9 +17,17 @@ const options = {
   logLevel: 'info'
 };
 
+// the hub galaxy is a second, small bundle
+const docx = { ...options, entryPoints: ['src/resumeDocx.js'], outfile: '../dist/resume-docx.js' };
+const disc = { ...options, entryPoints: ['src/hubDisc.jsx'], outfile: '../dist/hub-disc.js' };
+
 if (process.argv.includes('--watch')) {
   const ctx = await esbuild.context(options);
   await ctx.watch();
+  await (await esbuild.context(disc)).watch();
+  await (await esbuild.context(docx)).watch();
 } else {
   await esbuild.build(options);
+  await esbuild.build(disc);
+  await esbuild.build(docx);
 }

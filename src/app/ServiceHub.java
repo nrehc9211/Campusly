@@ -9,12 +9,14 @@ import ai.TeamFitAssistant;
 import exception.InvalidInputException;
 import exception.NotFoundException;
 import exception.UnauthorizedException;
+import manager.ApiKeyManager;
 import manager.AvailabilityCalculator;
 import manager.CalendarManager;
 import manager.ChatHistoryManager;
 import manager.CourseManager;
 import manager.EventManager;
 import manager.FaqManager;
+import manager.GoogleCalendarService;
 import manager.OtpService;
 import manager.PhotoManager;
 import manager.PostManager;
@@ -44,10 +46,12 @@ public class ServiceHub {
     public final FaqManager faq;
     public final EventManager events;
     public final CalendarManager calendar;
+    public final GoogleCalendarService google;
     public final AvailabilityCalculator availability;
     public final ChatHistoryManager chat;
     public final PhotoManager photos;
     public final OtpService otp;
+    public final ApiKeyManager apiKeys;
     public final AIHelper ai;
     public final PromptGuard guard;
     public final CampusAssistant assistant;
@@ -75,6 +79,8 @@ public class ServiceHub {
         events.load();
         calendar = new CalendarManager(courses);
         calendar.load();
+        google = new GoogleCalendarService(calendar);
+        google.load();
         teams.connect(calendar, events);
         availability = new AvailabilityCalculator(calendar);
         chat = new ChatHistoryManager();
@@ -82,7 +88,9 @@ public class ServiceHub {
         photos = new PhotoManager();
         otp = new OtpService();
 
-        ai = new AIHelper(config);
+        apiKeys = new ApiKeyManager();
+        apiKeys.load();
+        ai = new AIHelper(config, apiKeys);
         guard = new PromptGuard(config);
         assistant = new CampusAssistant(faq, posts, teams, events, courses, ai, guard);
         resumeBuilder = new ResumeBuilder(ai, guard);
