@@ -22,12 +22,14 @@ Demo accounts (passwords are plain text for the assignment only – never use a 
 | Other students | `24000003` … `24000008` | `pass123` |
 
 ## AI setup (ILMU)
+Easiest: log in, press **Enter API key** at the top and paste your own ILMU key. Java tests it and saves it in `user_keys.txt` (git-ignored; never submit this file). It is used with `https://api.ilmu.ai/v1` and the GLM 5.3 model `ilmu-glm-5.3-flash`. Or set one shared key for everybody:
+
 1. Open `config.txt` (copy `config.example.txt` if it is missing).
 2. Paste your ILMU key: `API_KEY=sk-...` (keep `AI_PROVIDER=ilmu`).
 3. If your ILMU plan only covers coding models, set `AI_MODEL=ilmu-glm-5.3-flash`.
 4. Restart the program. Without a key (or without internet) every AI feature still works with a Java fallback.
 
-`config.txt` is in `.gitignore`. Never upload it or put the key in the | `courses.txt` | `userId|code|name` |.
+`config.txt` is in `.gitignore`. Never upload it or put the key in the source code.
 
 ## How the frontend talks to the backend
 ```
@@ -35,7 +37,7 @@ browser (web/app.js) --fetch /api/<group>/<action>--> app.HttpApiServer (JDK Htt
    --> api.*Api (ApiHandler subclasses) --> manager.* (business rules, arrays) --> util.FileManager --> data/*.txt
 ```
 Errors are our own exceptions; the server returns `{"ok":false,"type":"InvalidInputException","error":"..."}`
-and the page shows the exception | `courses.txt` | `userId|code|name` | and message.
+and the page shows the exception name and message.
 
 ## Packages
 | Package | What is inside |
@@ -55,14 +57,14 @@ Fields are separated by `|`. Inside a field, `|` is saved as `\p`, a new line as
 
 | File | Format |
 |---|---|
-| `users.txt` | `ROLE\|userId\|studentId\|| `courses.txt` | `userId|code|name` |\|email\|password\|university\|faculty\|courseYear\|skills\|availability\|experience\|honours` |
-| `posts.txt` (team) | `TEAM\|id\|ownerId\|| `courses.txt` | `userId|code|name` |\|description\|OPEN/FORMED/CLOSED\|date\|category\|eventId\|skills\|availability\|maxMembers\|members` |
+| `users.txt` | `ROLE\|userId\|studentId\|name\|email\|password\|university\|faculty\|courseYear\|skills\|availability\|experience\|honours` |
+| `posts.txt` (team) | `TEAM\|id\|ownerId\|name\|description\|OPEN/FORMED/CLOSED\|date\|category\|eventId\|skills\|availability\|maxMembers\|members` |
 | `posts.txt` (lost/found) | `LOST or FOUND\|id\|ownerId\|title\|description\|OPEN/RETURNED\|date\|category\|location\|dateFound\|photo` |
 | `posts.txt` (sale) | `SALE\|id\|ownerId\|title\|description\|AVAILABLE/SOLD\|date\|price\|condition\|category\|pickupLocation\|photo` |
 | `join_requests.txt` | `id\|teamId\|userId\|message\|PENDING/ACCEPTED/REJECTED\|date` |
 | `events.txt` | `id\|name\|date\|organiser\|details\|link\|VERIFIED/UNVERIFIED\|createdBy` |
 | `calendar.txt` | `id\|ownerId\|PERSONAL/TEAM\|title\|date\|start\|end\|PUBLIC/BUSY\|teamId\|NONE/WEEKLY\|repeatUntil` |
-| `courses.txt` | `userId\|code\|name` |
+| `courses.txt` | `userId\|code\|name\|attended\|total` |
 | `assignments.txt` | `id\|userId\|courseCode\|title\|YYYY-MM-DD\|DONE/NOT_DONE` |
 | `resumes.txt` | `userId\|fullName\|email\|phone\|location\|linkedin\|website\|updatedAt` (Harvard résumé header) |
 | `resume_entries.txt` | `userId\|EDU/EXP/PROJ/SKILL\|a\|b\|c\|d\|start\|end\|bullets` |
@@ -74,7 +76,7 @@ Fields are separated by `|`. Inside a field, `|` is saved as `\p`, a new line as
 | `report.txt` | free text, made by the Admin |
 | `spectrum_import.txt` | sample lines for the Spectrum import |
 
-Other files: `uploads/` (photos, only the file | `courses.txt` | `userId|code|name` | is in posts.txt), `output/otp_outbox.txt` (simulated emails), `output/resume_<id>.txt` (plain-text copy of each saved résumé), `config.txt` (API key).
+Other files: `uploads/` (photos, only the file name is in posts.txt), `output/otp_outbox.txt` (simulated emails), `output/resume_<id>.txt` (plain-text copy of each saved résumé), `config.txt` (API key).
 
 ## Tests
 `test/BackendTest.java` checks every rule and every custom exception and that data reloads after a restart.

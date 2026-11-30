@@ -9,7 +9,7 @@ import Galaxy from '../components/Galaxy.jsx';
 import FlipCard from '../components/FlipCard.jsx';
 import Icon from '../components/Icon.jsx';
 import HeroScene from './HeroScene.jsx';
-import SpiderButton from '../components/SpiderButton.jsx';
+import CosmicButton from '../components/CosmicButton.jsx';
 import { AUTH } from '../content.js';
 import './auth.css';
 
@@ -78,7 +78,7 @@ function LoginForm({ api, onLoggedIn, go }) {
         <small className="a-help">{t.helper}</small>
       </div>
       <div className="a-actions">
-        <SpiderButton type="submit" block size="lg" disabled={busy || locked}>{busy ? 'Checking…' : t.primary}<Icon name="arrow" size={17} /></SpiderButton>
+        <CosmicButton type="submit" block size="lg" disabled={busy || locked}>{busy ? 'Checking…' : t.primary}<Icon name="arrow" size={17} /></CosmicButton>
         <button type="button" className="g-btn ghost block lg" onClick={() => go('#/signup')}>{t.secondary}</button>
         <ErrorBanner err={err} />
       </div>
@@ -135,7 +135,7 @@ function SignupForm({ api, onSignedUp, go }) {
         <small className="a-help">{t.helper}</small>
       </div>
       <div className="a-actions">
-        <SpiderButton type="submit" block size="lg" disabled={busy}>{busy ? 'Checking…' : t.primary}<Icon name="arrow" size={17} /></SpiderButton>
+        <CosmicButton type="submit" block size="lg" disabled={busy}>{busy ? 'Checking…' : t.primary}<Icon name="arrow" size={17} /></CosmicButton>
         <button type="button" className="g-btn ghost block lg" onClick={() => go('#/login')}>{t.secondary}</button>
         <ErrorBanner err={err} />
       </div>

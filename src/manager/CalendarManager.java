@@ -10,10 +10,12 @@ import model.CalendarEntry;
 import model.ClassEntry;
 import model.ClassSession;
 import model.DeadlineEntry;
+import model.GoogleActivity;
 import model.PersonalActivity;
 import model.TeamActivity;
 import model.User;
 import util.FileManager;
+import util.IcsReader;
 import util.TextUtil;
 
 /**
@@ -24,7 +26,7 @@ import util.TextUtil;
  * getWeek marks them so the Calendar can show a small "!".
  */
 public class CalendarManager {
-    private static final int MAX_ENTRIES = 1000;
+    private static final int MAX_ENTRIES = 5000;
 
     private final CourseManager courses;
     private CalendarEntry[] entries = new CalendarEntry[MAX_ENTRIES];
@@ -47,6 +49,8 @@ public class CalendarManager {
             CalendarEntry e;
             if (f[2].equals("TEAM")) {
                 e = new TeamActivity(f[0], f[1], f[3], f[4], f[5], f[6], f[8]);
+            } else if (f[2].equals("GOOGLE")) {
+                e = new GoogleActivity(f[0], f[1], f[3], f[4], f[5], f[6]);
             } else {
                 e = new PersonalActivity(f[0], f[1], f[3], f[4], f[5], f[6], f[7], f[9], f[10]);
             }
@@ -117,7 +121,7 @@ public class CalendarManager {
             }
             for (int i = 0; i < entryCount; i++) {
                 CalendarEntry c = entries[i];
-                if (!c.getOwnerId().equals(ownerId) || c.getId().equals(ignoreId) || !c.occursOn(day)) {
+                if (!c.getOwnerId().equals(ownerId) || c.getId().equals(ignoreId) || !c.occursOn(day) || c.isAllDay()) {
                     continue;
                 }
                 if (s < c.getEndMinutes() && c.getStartMinutes() < e) {
@@ -241,6 +245,46 @@ public class CalendarManager {
         return clash;
     }
 
+    /** Removes every Google event of this person (the others move to the front). */
+    private void dropGoogle(String ownerId) {
+        int n = 0;
+        for (int i = 0; i < entryCount; i++) {
+            if (!(entries[i] instanceof GoogleActivity && entries[i].getOwnerId().equals(ownerId))) {
+                entries[n] = entries[i];
+                n++;
+            }
+        }
+        for (int i = n; i < entryCount; i++) {
+            entries[i] = null;
+        }
+        entryCount = n;
+    }
+
+    public synchronized void removeGoogle(String ownerId) {
+        dropGoogle(ownerId);
+        save();
+    }
+
+    /** Replaces this person's Google events with the events of the reader. Returns how many there are. */
+    public synchronized int replaceGoogle(String ownerId, IcsReader ics) throws ArrayFullException {
+        int old = 0;
+        for (int i = 0; i < entryCount; i++) {
+            if (entries[i] instanceof GoogleActivity && entries[i].getOwnerId().equals(ownerId)) {
+                old++;
+            }
+        }
+        if (entryCount - old + ics.getCount() > MAX_ENTRIES) {
+            throw new ArrayFullException("The calendar is full (max " + MAX_ENTRIES + " entries).");
+        }
+        dropGoogle(ownerId);
+        for (int i = 0; i < ics.getCount(); i++) {
+            entries[entryCount] = new GoogleActivity(newId(), ownerId, ics.getTitle(i), ics.getDate(i), ics.getStart(i), ics.getEnd(i));
+            entryCount++;
+        }
+        save();
+        return ics.getCount();
+    }
+
     /**
      * Everything one person has in the 7 days from weekStart (Monday), weekly repeats expanded.
      * Deadlines are added only when the viewer is the owner.
@@ -292,13 +336,13 @@ public class CalendarManager {
     public static int markOverlaps(CalendarEntry[] week) {
         int count = 0;
         for (int i = 0; i < week.length; i++) {
-            if (week[i].getType().equals("DEADLINE")) {
+            if (week[i].getType().equals("DEADLINE") || week[i].isAllDay()) {
                 continue;
             }
             String note = "";
             for (int j = 0; j < week.length; j++) {
                 CalendarEntry o = week[j];
-                if (i == j || o.getType().equals("DEADLINE") || !o.getDate().equals(week[i].getDate())) {
+                if (i == j || o.getType().equals("DEADLINE") || o.isAllDay() || !o.getDate().equals(week[i].getDate())) {
                     continue;
                 }
                 if (week[i].getStartMinutes() < o.getEndMinutes() && o.getStartMinutes() < week[i].getEndMinutes()) {

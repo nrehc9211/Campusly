@@ -1,8 +1,11 @@
 package api;
 
 import app.ServiceHub;
+import exception.AIServiceException;
 import exception.CampuslyException;
+import exception.InvalidInputException;
 import java.time.LocalDate;
+import manager.ApiKeyManager;
 import manager.AvailabilityCalculator;
 import manager.CalendarManager;
 import model.Post;
@@ -31,7 +34,27 @@ public class AuthApi extends ApiHandler {
                     return okJson().put("loggedIn", false).toString();
                 }
                 return okJson().put("loggedIn", true).putRaw("user", r.getUser().toOwnJson())
-                    .put("aiConfigured", hub.ai.isConfigured()).toString();
+                    .put("aiConfigured", hub.ai.isConfiguredFor(r.getUser().getId()))
+                    .put("aiKeyLast4", hub.apiKeys.getLast4(r.getUser().getId())).toString();
+            }
+            case "savekey": {        // the user's own ILMU key; tested once before it is saved
+                User u = needUser(r);
+                String key = ApiKeyManager.checkFormat(r.get("key"));
+                String warning = "";
+                try {
+                    hub.ai.testKey(key);
+                } catch (AIServiceException e) {
+                    if (e.getMessage().startsWith("the API key was not accepted")) {
+                        throw new InvalidInputException("ILMU did not accept this API key. Please check it and try again.");
+                    }
+                    warning = e.getMessage();              // e.g. no internet: save it, but tell the user
+                }
+                hub.apiKeys.set(u.getId(), key);
+                return okJson().put("last4", hub.apiKeys.getLast4(u.getId())).put("warning", warning).toString();
+            }
+            case "removekey": {
+                hub.apiKeys.remove(needUser(r).getId());
+                return okJson().put("aiConfigured", hub.ai.isConfigured()).toString();
             }
             case "sendcode": {
                 hub.users.validateNewAccount(r.get("email"), r.get("password"), r.get("confirm"));

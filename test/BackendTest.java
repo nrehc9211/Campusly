@@ -160,6 +160,61 @@ public class BackendTest {
         check("no reminder at 08:00", hub.courses.getClassReminder(tan.getId(), week.plusDays(1).atTime(8, 0)) == null);
         expect("delete someone else's class", UnauthorizedException.class, () -> hub.courses.deleteClass(ali, online.getId()));
 
+        System.out.println("== attendance ==");
+        expect("attended more than held", InvalidInputException.class, () -> hub.courses.setAttendance(tan, "WIA1002", "14"));
+        expect("attendance not a number", InvalidInputException.class, () -> hub.courses.setAttendance(tan, "WIA1002", "abc"));
+        expect("attendance of unknown course", NotFoundException.class, () -> hub.courses.setAttendance(tan, "XXX0000", "1"));
+        hub.courses.setAttendance(tan, "WIA1002", "11");
+        check("11/13 is not low", hub.courses.getLowAttendance(tan.getId()).length == 0);
+        hub.courses.setAttendance(tan, "WIA1002", "10");
+        check("10/13 is low", hub.courses.getLowAttendance(tan.getId()).length == 1);
+        manager.CourseManager reloaded = new manager.CourseManager();
+        reloaded.load();
+        check("attendance kept after reload", reloaded.getLowAttendance(tan.getId()).length == 1);
+
+        System.out.println("== Google Calendar ==");
+        expect("not a Google address", InvalidInputException.class, () -> hub.google.connect(mei, "https://example.com/a.ics"));
+        expect("address trick", InvalidInputException.class, () -> hub.google.connect(mei, "https://calendar.google.com.evil.com/calendar/ical/a.ics"));
+        expect("sync without connecting", NotFoundException.class, () -> hub.google.sync(mei));
+        expect("not an ics file", InvalidInputException.class, () -> hub.google.importText(mei, "hello"));
+        LocalDate mon = CalendarManager.mondayOf(LocalDate.now()).plusDays(7);
+        String d0 = mon.toString().replace("-", ""), d2 = mon.plusDays(2).toString().replace("-", "");
+        String gics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nDTSTART:" + d0 + "T010000Z\nDTEND:" + d0 + "T030000Z\nSUMMARY:CSO\\, long na\n me\nEND:VEVENT\n"
+            + "BEGIN:VEVENT\nUID:b\nDTSTART;TZID=Asia/Kuala_Lumpur:" + d0 + "T140000\nDTEND;TZID=Asia/Kuala_Lumpur:" + d0 + "T160000\nRRULE:FREQ=WEEKLY;COUNT=6;BYDAY=MO,WE\nEXDATE;TZID=Asia/Kuala_Lumpur:" + d2 + "T140000\nSUMMARY:Class\nEND:VEVENT\n"
+            + "BEGIN:VEVENT\nUID:c\nDTSTART;VALUE=DATE:" + d2 + "\nSUMMARY:Holiday\nEND:VEVENT\nBEGIN:VEVENT\nUID:x\nDTSTART:broken\nEND:VEVENT\nEND:VCALENDAR";
+        check("import: 1 + 5 repeats + 1 all-day", hub.google.importText(mei, gics) == 7);
+        check("import again replaces, no duplicates", hub.google.importText(mei, gics) == 7);
+        CalendarEntry[] gw = hub.calendar.getWeek(mei.getId(), true, mon);
+        boolean utc = false, holiday = false, wed = false; String shared = "";
+        for (CalendarEntry c : gw) {
+            if (c.getType().equals("GOOGLE")) {
+                utc |= c.getTitle().equals("CSO, long name") && c.getStart().equals("09:00") && c.getEnd().equals("11:00");
+                holiday |= c.getTitle().equals("Holiday") && c.isAllDay() && c.getOverlapNote().isEmpty();
+                wed |= c.getTitle().equals("Class") && c.getDate().equals(mon.plusDays(2).toString());
+                shared = c.getTitleFor(tan.getId());
+            }
+        }
+        check("UTC becomes Malaysia time, folded title", utc);
+        check("all-day event has no overlap", holiday);
+        check("deleted repeat is skipped", !wed);
+        check("others only see Busy", shared.equals("Busy"));
+        hub.google.disconnect(mei.getId());
+        int gLeft = 0;
+        for (CalendarEntry c : hub.calendar.getWeek(mei.getId(), true, mon)) if (c.getType().equals("GOOGLE")) gLeft++;
+        check("disconnect removes the events", gLeft == 0);
+
+        System.out.println("== user API keys ==");
+        expect("bad key format", InvalidInputException.class, () -> hub.apiKeys.set(tan.getId(), "hello"));
+        expect("key with line break", InvalidInputException.class, () -> hub.apiKeys.set(tan.getId(), "sk-abc\ndef123456"));
+        hub.apiKeys.set(tan.getId(), "sk-test-000000001234");
+        check("only last 4 shown", hub.apiKeys.getLast4(tan.getId()).equals("1234"));
+        check("key is per user", hub.ai.isConfiguredFor(tan.getId()) && !hub.ai.isConfiguredFor(ali.getId()));
+        manager.ApiKeyManager keys2 = new manager.ApiKeyManager();
+        keys2.load();
+        check("key kept after reload", "sk-test-000000001234".equals(keys2.get(tan.getId())));
+        hub.apiKeys.remove(tan.getId());
+        check("key removed", !hub.ai.isConfiguredFor(tan.getId()));
+
         System.out.println("== AI features (no key -> fallback) ==");
         expect("AIHelper without key", AIServiceException.class, () -> hub.ai.ask("hi"));
         expect("empty question", InvalidInputException.class, () -> hub.assistant.ask(ali, "  "));
