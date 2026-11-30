@@ -2,9 +2,11 @@ package api;
 
 import app.ServiceHub;
 import exception.CampuslyException;
+import exception.InvalidInputException;
 import exception.NotFoundException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import manager.CalendarManager;
 import model.AIResult;
 import model.Assignment;
 import model.CalendarEntry;
@@ -14,6 +16,7 @@ import model.Resume;
 import model.Student;
 import model.User;
 import util.JsonBuilder;
+import util.TextUtil;
 
 /**
  * /api/spectrum/..., /api/calendar/... and /api/resume/...
@@ -33,6 +36,10 @@ public class StudyApi extends ApiHandler {
             case "all": return spectrum(needStudent(r));
             case "addcourse": {
                 hub.courses.addCourse(needStudent(r), r.get("code"), r.get("name"));
+                return ok();
+            }
+            case "attendance": {
+                hub.courses.setAttendance(needStudent(r), r.get("code"), r.get("attended"));
                 return ok();
             }
             case "addclass": {
@@ -70,6 +77,18 @@ public class StudyApi extends ApiHandler {
             }
             // ---------- Calendar ----------
             case "week": return week(r);
+            case "range": return range(r);
+            case "google": {
+                User u = needUser(r);
+                return okJson().put("connected", hub.google.isConnected(u.getId())).put("syncedAt", hub.google.getSyncedAt(u.getId())).toString();
+            }
+            case "googleconnect": return okJson().put("events", hub.google.connect(needUser(r), r.get("url"))).toString();
+            case "googlesync": return okJson().put("events", hub.google.sync(needUser(r))).toString();
+            case "googleimport": return okJson().put("events", hub.google.importText(needUser(r), r.get("text"))).toString();
+            case "googledisconnect": {
+                hub.google.disconnect(needUser(r).getId());
+                return ok();
+            }
             case "addactivity": {
                 hub.calendar.addActivity(needUser(r), r.get("title"), r.get("date"), r.get("start"), r.get("end"),
                     r.get("visibility"), r.get("repeat"), r.get("repeatUntil"));
@@ -148,6 +167,38 @@ public class StudyApi extends ApiHandler {
             items[i] = new JsonBuilder().put("severity", f[0]).put("where", f[1]).put("message", f[2]).toString();
         }
         return JsonBuilder.array(items, items.length);
+    }
+
+    /**
+     * Several weeks of a calendar in one answer (day, month and year views, mini month).
+     * from = any date (moved back to its Monday), weeks = 1-54. Same privacy rules as week().
+     */
+    private String range(ApiRequest r) throws CampuslyException {
+        User viewer = needUser(r);
+        User owner = r.get("user").isEmpty() ? viewer : hub.users.findById(r.get("user"));
+        boolean own = owner.getId().equals(viewer.getId());
+        LocalDate from = CalendarManager.mondayOf(TextUtil.parseDate(r.get("from")));
+        int weeks;
+        try {
+            weeks = Integer.parseInt(r.get("weeks"));
+        } catch (NumberFormatException e) {
+            throw new InvalidInputException("The number of weeks must be a whole number.");
+        }
+        if (weeks < 1 || weeks > 54) {
+            throw new InvalidInputException("The number of weeks must be from 1 to 54.");
+        }
+        StringBuilder items = new StringBuilder("[");
+        for (int w = 0; w < weeks; w++) {
+            CalendarEntry[] list = hub.calendar.getWeek(owner.getId(), own, from.plusDays(7L * w));
+            for (int i = 0; i < list.length; i++) {
+                if (!own) {
+                    list[i].setOverlapNote("");
+                }
+                items.append(items.length() > 1 ? "," : "").append(list[i].toJsonFor(viewer));
+            }
+        }
+        return okJson().put("own", own).put("ownerName", owner.getDisplayName())
+            .putRaw("entries", items.append(']').toString()).toString();
     }
 
     /** One week of a calendar. Your own: everything. Someone else's: no deadlines, titles only if PUBLIC. */

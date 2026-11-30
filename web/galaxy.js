@@ -2,7 +2,7 @@
  * Campusly galaxy engine (plain JavaScript, canvas 2D, no libraries).
  * Draws the full-screen starfield behind every page and, on the hub page, the seven celestial
  * portals, the central explorer, the 1st-person holographic hand and the cosmic tether beam.
- * It only draws and reports hover / lock / enter events; app.js decides what the portals open.
+ * It only draws and reports hover / enter events; app.js decides what the portals open.
  */
 'use strict';
 
@@ -18,7 +18,7 @@ const DESTINATIONS = [
     id: 'lostfound', route: '#/lost', navKey: 'lost', n: '02',
     code: 'UNIVERSE-02 // LOST & FOUND', name: 'The Echo Drift', feature: 'Lost & found',
     summary: 'Drifting zero-gravity debris stream of glowing item silhouettes & alert comets.',
-    accent: '#FFB800', rx: 0.30, ry: -0.17, elevation: -8, iconType: 'comets', telemetry: 'SCANNING…'
+    accent: '#FFB800', rx: 0.33, ry: -0.04, elevation: -8, iconType: 'comets', telemetry: 'SCANNING…'
   },
   {
     id: 'marketplace', route: '#/market', navKey: 'market', n: '03',
@@ -65,6 +65,7 @@ const Galaxy = (() => {
     tip: { x: 0, y: 0 }
   };
   let W = 0, H = 0, DPR = 1, time = 0, hits = [];
+  const alerts = {};              // portal id -> number of red meteors that circle it
   let listeners = [], enterCb = null, target = null, burstTimer = null;
 
   /* ---------- scene data ---------- */
@@ -166,13 +167,10 @@ const Galaxy = (() => {
     if (inUi(e)) return;
     S.mouse = { x: e.clientX, y: e.clientY };
     const h = hitAt(e.clientX, e.clientY);
-    if (!h) { select(null); return; }
-    if (S.selectedId === h.id) enter(h.id);   // second click on a locked portal opens it
-    else { S.hoveredId = h.id; select(h.id); }
+    if (h) enter(h.id);                       // one click opens the portal
   }
   function onKey(e) {
-    if (e.key === 'Escape') select(null);
-    if (e.key === 'Enter' && S.selectedId && !/INPUT|TEXTAREA|SELECT|BUTTON|A/.test(document.activeElement.tagName)) enter(S.selectedId);
+    if (e.key === 'Enter' && S.hoveredId && !/INPUT|TEXTAREA|SELECT|BUTTON|A/.test(document.activeElement.tagName)) enter(S.hoveredId);
   }
   function attach(el) {
     detach(); target = el;
@@ -222,6 +220,21 @@ const Galaxy = (() => {
       ctx.fillStyle = '#E0AAFF'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
     }
+  }
+
+  /** Red meteors with fading tails that circle a portal: one for every course with low attendance. */
+  function drawMeteors(x, y, count) {
+    for (let m = 0; m < count; m++) {
+      const head = time * 2.6 + m * Math.PI * 2 / count, rx = 40 + m % 4 * 6, ry = 24 + m % 4 * 5, tilt = -0.35 + m % 4 * 0.4;
+      for (let k = 22; k >= 0; k--) {
+        const a = head - k * 0.055, ex = Math.cos(a) * rx, ey = Math.sin(a) * ry;
+        const px = x + ex * Math.cos(tilt) - ey * Math.sin(tilt), py = y + ex * Math.sin(tilt) + ey * Math.cos(tilt);
+        ctx.globalAlpha = Math.pow(1 - k / 23, 1.6); ctx.fillStyle = k === 0 ? '#FFE1E1' : '#FF3347';
+        if (k === 0) { ctx.shadowColor = '#FF3347'; ctx.shadowBlur = 16; }
+        ctx.beginPath(); ctx.arc(px, py, k === 0 ? 3.6 : 2.8 * (1 - k / 26), 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawExplorer(cx, cy, act) {
@@ -274,7 +287,7 @@ const Galaxy = (() => {
       ctx.strokeStyle = idx === 1 ? '#FFFFFF' : t.accent; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.1; ctx.strokeRect(-4, -4, 8, 8); ctx.restore();
     });
     ctx.globalAlpha = 0.9; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = t.accent;
-    ctx.fillText(`LINK // ${Math.round(dist)} AU • ${locked ? 'LOCKED' : 'ACQUIRING'}`, mx + 10, my - 8);
+    ctx.fillText(`LINK // ${Math.round(dist)} AU • CONNECTED`, mx + 10, my - 8);
     ctx.restore();
   }
 
@@ -293,16 +306,17 @@ const Galaxy = (() => {
       ctx.beginPath(); ctx.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2); ctx.fill();
     });
 
+    const disc = document.body.classList.contains('hub-disc-on');   // the WebGL galaxy replaces the spiral
     const glowR = Math.min(W, H) * 0.45;
     const accent = hub ? (act ? act.accent : null) : S.accent;
     const core = ctx.createRadialGradient(cx, cy, 8, cx, cy, glowR);
-    core.addColorStop(0, hub ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.12)');
+    core.addColorStop(0, hub ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.12)');
     core.addColorStop(0.28, accent ? `${accent}${hub ? '24' : '1A'}` : 'rgba(0,240,255,0.11)');
     core.addColorStop(0.65, 'rgba(99,102,241,0.05)'); core.addColorStop(1, 'rgba(5,5,16,0)');
-    ctx.fillStyle = core; ctx.beginPath(); ctx.ellipse(cx, cy, Math.min(W, H) * 0.48, Math.min(W, H) * 0.48 * tilt, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = disc ? 'transparent' : core; ctx.beginPath(); ctx.ellipse(cx, cy, Math.min(W, H) * 0.48, Math.min(W, H) * 0.48 * tilt, 0, 0, Math.PI * 2); ctx.fill();
 
     const dim = hub ? 1 : 0.8, spin = hub ? 0.14 : 0.06;
-    spiralStars.forEach(p => {
+    if (!disc) spiralStars.forEach(p => {
       const th = p.angle + time * spin;
       ctx.fillStyle = p.color; ctx.globalAlpha = p.alpha * dim;
       ctx.beginPath(); ctx.arc(cx + Math.cos(th) * p.radius * (hub ? 1 : 1.5), cy + Math.sin(th) * p.radius * (hub ? 1 : 1.5) * tilt, p.size, 0, Math.PI * 2); ctx.fill();
@@ -316,9 +330,9 @@ const Galaxy = (() => {
       ctx.beginPath(); ctx.ellipse(cx, cy, r, r * tilt, 0, 0, Math.PI * 2); ctx.stroke();
     });
 
-    const spread = W < 760 ? 1.9 : 1;           // portals sit further apart on narrow screens
+    const narrow = W < 900, spread = W < 760 ? 1.3 : 1;   // narrow screens: wider spread, labels under the portals
     const nodes = DESTINATIONS.map(d => ({
-      ...d, x: cx + d.rx * W * spread, y: cy + d.ry * H + d.elevation + Math.sin(time * 1.8 + d.rx * 10) * 4, isCurrent: act && act.id === d.id
+      ...d, x: Math.max(52, Math.min(W - 52, cx + d.rx * W * spread)), y: cy + d.ry * H + d.elevation + Math.sin(time * 1.8 + d.rx * 10) * 4, isCurrent: act && act.id === d.id
     }));
 
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 0.7; ctx.beginPath();
@@ -348,6 +362,7 @@ const Galaxy = (() => {
       ctx.beginPath(); ctx.arc(node.x, node.y, hr, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
 
       ctx.save(); ctx.translate(node.x, node.y); ctx.scale(scale, scale);
+      if (disc) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 8; }
       drawGlyph(node);
       if (node.isCurrent) {
         ctx.strokeStyle = node.accent; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.stroke();
@@ -356,9 +371,15 @@ const Galaxy = (() => {
       }
       ctx.restore();
 
+      if (alerts[node.id]) drawMeteors(node.x, node.y, alerts[node.id]);
       ctx.font = `${node.isCurrent ? 'bold ' : ''}10px ui-monospace, Menlo, Consolas, monospace`;
-      ctx.fillStyle = node.isCurrent ? node.accent : 'rgba(255,255,255,0.62)';
-      ctx.fillText(node.isCurrent ? node.code : node.name.toUpperCase(), node.x + (node.id === 'ai' ? 36 : 24) * scale, node.y + 4);
+      ctx.fillStyle = node.isCurrent ? node.accent : 'rgba(255,255,255,0.9)';
+      const label = node.isCurrent && !narrow ? node.code : node.name.toUpperCase();
+      ctx.textAlign = narrow ? 'center' : 'left';
+      const half = ctx.measureText(label).width / 2 + 6;
+      if (narrow) ctx.fillText(label, Math.max(half, Math.min(W - half, node.x)), node.y + 38 * scale);
+      else ctx.fillText(label, node.x + (node.id === 'ai' ? 36 : 24) * scale, node.y + 4);
+      ctx.textAlign = 'left';
     });
     hits = hitList;
     requestAnimationFrame(render);
@@ -371,6 +392,7 @@ const Galaxy = (() => {
     setPov(p) { set({ pov: p }); },
     setAccent(a) { S.accent = a; },
     hover(id) { set({ hoveredId: id }); },
+    setAlert(id, n) { alerts[id] = n; },
     select, enter, attach, detach,
     onChange(fn) { listeners = [fn]; },
     onEnter(fn) { enterCb = fn; }

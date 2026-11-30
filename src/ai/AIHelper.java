@@ -1,6 +1,7 @@
 package ai;
 
 import exception.AIServiceException;
+import manager.ApiKeyManager;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -17,7 +18,7 @@ import util.JsonUtil;
  *
  * - Uses java.net.HttpURLConnection (no external library).
  * - Builds the JSON request and reads the JSON reply with String methods (JsonUtil).
- * - The API key is read from config.txt, never written in the code.
+ * - The API key comes from the user (ApiKeyManager) or config.txt, never from the code.
  * - Supports two providers, chosen with AI_PROVIDER in config.txt: "gemini" or "claude".
  * - Any problem (no key, no internet, server error) becomes an AIServiceException,
  *   so the caller can show a fallback and the program keeps working.
@@ -27,6 +28,11 @@ public class AIHelper {
     private final String apiKey;
     private final String model;
     private final String baseUrl;
+    private final ApiKeyManager userKeys;
+
+    /** Used with a key that a user typed in on the website: always ILMU with GLM 5.3. */
+    public static final String USER_BASE_URL = "https://api.ilmu.ai/v1";
+    public static final String USER_MODEL = "ilmu-glm-5.3-flash";
 
     /**
      * AI_PROVIDER in config.txt:
@@ -34,7 +40,8 @@ public class AIHelper {
      *   openai – any other OpenAI-compatible service (set AI_BASE_URL)
      *   claude / gemini – kept as options
      */
-    public AIHelper(Config config) {
+    public AIHelper(Config config, ApiKeyManager userKeys) {
+        this.userKeys = userKeys;
         provider = config.get("AI_PROVIDER", "ilmu").toLowerCase();
         apiKey = config.get("API_KEY", "");
         if (provider.equals("claude")) {
@@ -50,8 +57,24 @@ public class AIHelper {
     }
 
     /** true when the request uses the OpenAI chat format (ILMU and compatible services). */
-    private boolean openAiFormat() {
+    private static boolean openAiFormat(String provider) {
         return !provider.equals("claude") && !provider.equals("gemini");
+    }
+
+    /** True if this user's own key or the key in config.txt can be used. */
+    public boolean isConfiguredFor(String userId) {
+        return userKeys.get(userId) != null || isConfigured();
+    }
+
+    /** Asks the AI with the user's own ILMU key if there is one, otherwise with the key in config.txt. */
+    public String ask(String prompt, String userId) throws AIServiceException {
+        String key = userKeys.get(userId);
+        return key == null ? ask(prompt) : send("ilmu", key, USER_MODEL, USER_BASE_URL, prompt);
+    }
+
+    /** Sends a tiny request to find out whether a key works, before it is saved. */
+    public void testKey(String key) throws AIServiceException {
+        send("ilmu", key, USER_MODEL, USER_BASE_URL, "Reply with the word OK.");
     }
 
     /** False when config.txt has no real key (the placeholder counts as no key). */
@@ -66,13 +89,19 @@ public class AIHelper {
     /** Sends one prompt and returns the AI's text reply. */
     public String ask(String prompt) throws AIServiceException {
         if (!isConfigured()) {
-            throw new AIServiceException("No API key in config.txt.");
+            throw new AIServiceException("No API key yet. Press \"Enter API key\" at the top.");
         }
+        return send(provider, apiKey, model, baseUrl, prompt);
+    }
+
+    private String send(String provider, String apiKey, String model, String baseUrl, String prompt)
+            throws AIServiceException {
+        boolean openAi = openAiFormat(provider);
         String url;
         String body;
-        if (openAiFormat()) {
+        if (openAi) {
             url = baseUrl + "/chat/completions";
-            body = "{\"model\":" + JsonUtil.quote(model) + ",\"max_tokens\":1500,"
+            body = "{\"model\":" + JsonUtil.quote(model) + ",\"max_tokens\":4000,"
                 + "\"messages\":[{\"role\":\"user\",\"content\":" + JsonUtil.quote(prompt) + "}]}";
         } else if (provider.equals("claude")) {
             url = "https://api.anthropic.com/v1/messages";
@@ -90,7 +119,7 @@ public class AIHelper {
             con.setConnectTimeout(10000);           // 10 s to connect
             con.setReadTimeout(60000);              // 60 s to answer
             con.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            if (openAiFormat()) {
+            if (openAi) {
                 con.setRequestProperty("Authorization", "Bearer " + apiKey);
             } else if (provider.equals("claude")) {
                 con.setRequestProperty("x-api-key", apiKey);
@@ -110,7 +139,7 @@ public class AIHelper {
                 String msg = JsonUtil.extractString(response, "message");
                 String why;
                 if (code == 401 || code == 403) {
-                    why = "the API key in config.txt was not accepted";
+                    why = "the API key was not accepted";
                 } else if (code == 402) {
                     why = "the AI account has no credit left";
                 } else if (code == 429) {
@@ -121,7 +150,7 @@ public class AIHelper {
                 throw new AIServiceException(why + (msg == null ? "" : " – " + msg));
             }
             // OpenAI format: choices[0].message.content ; Claude / Gemini: the first "text" field
-            String text = openAiFormat() ? JsonUtil.extractString(response, "content")
+            String text = openAi ? JsonUtil.extractString(response, "content")
                                          : JsonUtil.extractString(response, "text");
             if (text == null || text.trim().isEmpty()) {
                 throw new AIServiceException("The AI reply was empty.");

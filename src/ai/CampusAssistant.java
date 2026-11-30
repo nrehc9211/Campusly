@@ -159,7 +159,7 @@ public class CampusAssistant {
             + "Information:\n" + info + "\n"
             + "Student question: " + question.trim();
         try {
-            String reply = ai.ask(prompt);
+            String reply = ai.ask(prompt, user.getId());
             AILogger.log(user.getId(), "CAMPUS_ASSISTANT", reply);
             return new AIResult(reply, true, null);
         } catch (AIServiceException e) {
