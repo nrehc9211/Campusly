@@ -298,8 +298,16 @@ function About() {
   );
 }
 
-function Contact({ toast }) {
+function Contact({ toast, api }) {
   const [topic, setTopic] = useState(CONTACT.topics[0]);
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  /** Java checks the message and saves it for the Admin. */
+  const send = async e => {
+    e.preventDefault(); const f = e.target; setBusy(true); setErr('');
+    try { await api('home/contact', { name: f.elements.name.value, email: f.elements.email.value, topic, message: f.elements.message.value }); f.reset(); toast?.('Message sent. Thank you!'); }
+    catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
   return (
     <div className="page contact">
       <Stagger className="contact-copy">
@@ -308,21 +316,21 @@ function Contact({ toast }) {
         <Item as="p">{CONTACT.sub}</Item>
         <Stagger as="ul" className="contact-list" gap={0.1}>{CONTACT.items.map(([ic, l, v]) => <Item as="li" key={l}><span className="ib"><Icon name={ic} size={18} /></span><div><small>{l}</small><b>{v}</b></div></Item>)}</Stagger>
       </Stagger>
-      <motion.form initial={{ opacity: 0, y: 32 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.6, delay: 0.2, ease: [0.2, 0.8, 0.2, 1] }} className="glass contact-form" onSubmit={e => { e.preventDefault(); toast?.('Thanks! (demo – not sent yet)'); e.target.reset(); }}>
+      <motion.form initial={{ opacity: 0, y: 32 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.6, delay: 0.2, ease: [0.2, 0.8, 0.2, 1] }} className="glass contact-form" noValidate onSubmit={send}>
         <h3>Send a message</h3>
         <div className="two"><label>Name<input name="name" placeholder="Your name" /></label><label>Email<input name="email" type="email" placeholder="you@siswa.um.edu.my" /></label></div>
         <div className="lbl">Topic</div>
         <div className="chips">{CONTACT.topics.map(t => <button type="button" key={t} className={topic === t ? 'on' : ''} onClick={() => setTopic(t)} aria-pressed={topic === t}>{t}</button>)}</div>
-        <label>Message<textarea name="message" rows="4" placeholder="Tell us what’s on your mind…" /></label>
-        <CosmicButton type="submit" block size="lg">Send message<Icon name="arrow" size={16} /></CosmicButton>
-        <small className="dim">Demo only – messages are not sent anywhere yet.</small>
+        <label>Message<textarea name="message" rows="4" maxLength={500} placeholder="Tell us what’s on your mind…" /></label>
+        <CosmicButton type="submit" block size="lg" disabled={busy}>Send message<Icon name="arrow" size={16} /></CosmicButton>
+        {err ? <small role="alert" className="contact-err">{err}</small> : <small className="dim">The Admin reads your message in Campusly.</small>}
       </motion.form>
     </div>
   );
 }
 
 /* ---------- the page ---------- */
-export default function Welcome({ section, go, toast }) {
+export default function Welcome({ section, go, toast, api }) {
   const ids = useMemo(() => ['home', 'product', ...PRODUCTS.map(p => p.key), 'about', 'contact'], []);
   const refs = useMemo(() => ids.map(() => createRef()), [ids]);
   const anchors = useMemo(() => ids.map(() => createRef()), [ids]);
@@ -364,7 +372,7 @@ export default function Welcome({ section, go, toast }) {
     <ProductIntro goSection={goSection} />,
     ...PRODUCTS.map((p, i) => <ProductPage p={p} i={i} go={go} />),
     <About />,
-    <Contact toast={toast} />
+    <Contact toast={toast} api={api} />
   ];
   const labels = ['Home', 'Product', ...PRODUCTS.map(p => p.name), 'About us', 'Contact'];
 

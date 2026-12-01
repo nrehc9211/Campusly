@@ -98,6 +98,22 @@ public class AdminApi extends ApiHandler {
                 }
                 return okJson().putRaw("tickets", JsonBuilder.array(items, items.length)).toString();
             }
+            case "messages": {
+                model.ContactMessage[] list = hub.contact.getAll(a);
+                String[] items = new String[list.length];
+                for (int i = 0; i < list.length; i++) {
+                    items[i] = list[i].toJson();
+                }
+                return okJson().putRaw("messages", JsonBuilder.array(items, items.length)).toString();
+            }
+            case "donemessage": {
+                hub.contact.markDone(a, r.get("id"));
+                return ok();
+            }
+            case "deletemessage": {
+                hub.contact.delete(a, r.get("id"));
+                return ok();
+            }
             case "answerticket": {   // with keywords, the answer is also added to the Campus FAQ
                 if (!r.get("keywords").trim().isEmpty()) {
                     hub.faq.add(a, r.get("keywords"), r.get("answer"));
