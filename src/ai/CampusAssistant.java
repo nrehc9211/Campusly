@@ -184,6 +184,7 @@ public class CampusAssistant {
             .append("[FAQ 12,15] if the information below answers the question (write the Q numbers you used; write [FAQ] if it has no number). Follow that information and do not change any date, number or rule.\n")
             .append("[GENERAL] if the information does not answer it but ordinary general knowledge does, e.g. greetings, study tips, programming, writing, time management. Answer it helpfully.\n")
             .append("[TICKET] only if it needs a Universiti Malaya fact (date, fee, rule, place, contact, person) that is not in the information, or private data about a person. Write nothing after this tag.\n")
+            .append("Decide on the tag before you write. After it write only the final answer, without Q numbers, second thoughts or corrections.\n")
             .append("\"The hackathon\" means the WIX1002 FOP Hackathon of ILMU / YTL AI Labs, unless the student names UMHackathon (a different event).\n")
             .append("Try to answer as many questions as you can, but never guess Universiti Malaya facts, teams or items.\n\nInformation:\n").append(own);
         for (int i = 0; i < found.length; i++) {
@@ -207,11 +208,40 @@ public class CampusAssistant {
         if (tag.startsWith("TICKET") || reply.isEmpty()) {
             throw new NoInfoFoundException(NO_ANSWER);
         }
+        String quoted = quotedNumbers(reply, found);
+        reply = withoutLead(reply, found);
         AILogger.log(user.getId(), "CAMPUS_ASSISTANT", reply);
-        if (tag.startsWith("FAQ")) {
-            return new AIResult(reply, true, sources(tag, found, own));
+        String note = tag.startsWith("FAQ") ? sources(tag, found, own) : GENERAL;
+        if (note.equals(GENERAL) && !quoted.isEmpty()) {        // wrong tag, but the answer itself names its source
+            note = sources("FAQ " + quoted, found, own);
         }
-        return new AIResult(reply, true, GENERAL);
+        return new AIResult(reply, true, note);
+    }
+
+    /** The Q numbers written in the answer as [Q196] or [FAQ 196]. Numbers that were not sent to the AI are ignored. */
+    public static String quotedNumbers(String reply, FaqEntry[] found) {
+        String list = "";
+        for (int i = 0; i < found.length; i++) {
+            if (found[i].getSource().startsWith("Q")) {
+                String n = found[i].getSource().substring(1);
+                if (reply.contains("[Q" + n + "]") || reply.contains("[FAQ " + n + "]")) {
+                    list += (list.isEmpty() ? "" : ",") + n;
+                }
+            }
+        }
+        return list;
+    }
+
+    /** Drops a first line like "hmm, actually the answer comes from [Q196]:" which only names the source. */
+    public static String withoutLead(String reply, FaqEntry[] found) {
+        int end = reply.indexOf('\n');
+        if (end < 0) {
+            return reply;
+        }
+        String first = reply.substring(0, end).trim();
+        String rest = reply.substring(end).trim();
+        boolean lead = first.length() <= 120 && first.endsWith(":") && !quotedNumbers(first, found).isEmpty();
+        return lead && !rest.isEmpty() ? rest : reply;
     }
 
     /** The note under an answer that says which questions it came from. */

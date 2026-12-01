@@ -232,6 +232,10 @@ public class BackendTest {
         check("guide: Chinese library", hub.faq.search("\u56fe\u4e66\u9986\u53ef\u4ee5\u501f\u51e0\u672c\u4e66", 3).length > 0);
         check("admin entry comes first", hub.faq.search("what is the fop deadline", 3)[0].getSource().equals("Campus FAQ"));
         check("answer without AI", hub.assistant.ask(ali, "How many books can I borrow from the library?").getText().length() > 20);
+        model.FaqEntry[] sent = { new model.GuideEntry(196, "Library", "How many books?", "20 items") };
+        check("answer names its source", ai.CampusAssistant.quotedNumbers("From [Q196]", sent).equals("196") && ai.CampusAssistant.quotedNumbers("From [Q19] [Q999]", sent).isEmpty());
+        check("AI second thoughts removed", ai.CampusAssistant.withoutLead("hmm, it comes from [Q196]:\n\n20 items", sent).equals("20 items"));
+        check("normal list kept", ai.CampusAssistant.withoutLead("You can do this:\n- read", sent).startsWith("You can"));
         expect("UM fact that is not saved", NoInfoFoundException.class, () -> hub.assistant.ask(ali, "what time does the cafeteria in block Z close"));
         check("hackathon = FOP: team size", hub.faq.search("hackathon team size", 1)[0].getSource().equals("Q294"));
         check("hackathon = FOP: prize", hub.faq.search("what is the hackathon prize", 1)[0].getSource().equals("Campus FAQ"));

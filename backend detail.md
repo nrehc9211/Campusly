@@ -475,3 +475,6 @@ Figma prompt 在 `figma prompt teammate 20261126.md`（Claude 先检查了 Figma
 - 履历的日期格式是 `2024-09`、`2024`、`PRESENT` 或 `EXPECTED 2027-06`。每段最多 8 个 bullet，每个最多 300 字，整份最多 40 段。
 - Résumé check 由每个子类的 `checkProblems()` 加上 `Resume.check()` 产生。
 - AI 只用来改写单一 bullet（`ResumeBuilder.polish`），没有 key 时由 Java `tidy()` 处理。
+
+
+- `CampusAssistant.readReply`：AI 选错标记（例如写 [GENERAL] 但内容写明来自 [Q196]）时，Java 用内容里真正送出过的题号当来源，并去掉 "hmm, actually…" 这种第一行。
