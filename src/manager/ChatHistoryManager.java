@@ -22,7 +22,7 @@ public class ChatHistoryManager {
         for (int i = 0; i < lines.length && count < MAX_MESSAGES; i++) {
             String[] f = TextUtil.fields(lines[i]);
             if (f.length >= 4) {
-                messages[count] = new ChatMessage(f[0], f[1], f[2], f[3]);
+                messages[count] = new ChatMessage(f[0], f[1], f[2], f[3], f.length > 4 ? f[4] : "");
                 count++;
             }
         }
@@ -37,15 +37,20 @@ public class ChatHistoryManager {
         FileManager.writeLines(FileManager.CHAT_FILE, lines, count);
     }
 
-    /** Adds one message. When the array is full the oldest message is dropped. */
+    /** Adds one message without a note. */
     public void add(String userId, String role, String text) {
+        add(userId, role, text, "");
+    }
+
+    /** Adds one message. When the array is full the oldest message is dropped. */
+    public void add(String userId, String role, String text, String note) {
         if (count == MAX_MESSAGES) {
             for (int i = 0; i < count - 1; i++) {
                 messages[i] = messages[i + 1];
             }
             count--;
         }
-        messages[count] = new ChatMessage(userId, TextUtil.now(), role, text);
+        messages[count] = new ChatMessage(userId, TextUtil.now(), role, text, note);
         count++;
         save();
     }

@@ -182,7 +182,7 @@ In `data/`, UTF-8. Fields are separated by `|`. Inside a field, `|` is saved as 
 | `resumes.txt` | `userId\|fullName\|email\|phone\|location\|linkedin\|website\|updatedAt` (Harvard résumé header) |
 | `resume_entries.txt` | `userId\|EDU/EXP/PROJ/SKILL\|a\|b\|c\|d\|start\|end\|bullets` |
 | `classes.txt` | `id\|userId\|courseCode\|LECTURE/TUTORIAL/LAB/OTHER\|MON..SUN\|start\|end\|location\|ONLINE/OFFLINE` (weekly timetable) |
-| `chat_history.txt` | `userId\|time\|USER/AI\|text` |
+| `chat_history.txt` | `userId\|time\|USER/AI\|text\|note` |
 | `campus_info.txt` | `keyword1,keyword2\|answer` |
 | `banned_words.txt` | one word or phrase per line |
 | `ai_log.txt` | `yyyy-MM-dd HH:mm:ss\|userId\|feature\|reply` |
@@ -193,12 +193,12 @@ In `data/`, UTF-8. Fields are separated by `|`. Inside a field, `|` is saved as 
 Other files: `uploads/` (photos; `posts.txt` keeps the file name), `output/otp_outbox.txt` (simulated emails), `output/resume_<id>.txt` (text copy of a saved résumé).
 
 ## Tests
-`test/BackendTest.java` runs **153 checks** of the rules, the exceptions and the reload after a restart. It changes the data files, so run it in a **copy** of this folder:
+`test/BackendTest.java` runs **155 checks** of the rules, the exceptions and the reload after a restart. It changes the data files, so run it in a **copy** of this folder:
 ```
 javac -d out -sourcepath "src;test" test/BackendTest.java      (Mac / Linux: "src:test")
 java -cp out BackendTest
 ```
-The last line must be `RESULT: 153 passed, 0 failed`.
+The last line must be `RESULT: 155 passed, 0 failed`.
 
 ## Troubleshooting
 | Problem | What to do |

@@ -292,6 +292,7 @@ public class BackendTest {
         System.out.println("== chat history ==");
         hub.chat.add(ali.getId(), "USER", "hello");
         hub.chat.add(ali.getId(), "AI", "hi Ali");
+        hub.chat.add(ali.getId(), "AI", "general hi", "General answer");
         check("history saved", hub.chat.getFor(ali.getId(), 10).length >= 2 && hub.chat.getFor(mei.getId(), 10).length == 0);
 
         System.out.println("== admin ==");
@@ -309,6 +310,9 @@ public class BackendTest {
         check("calendar kept (weekly gym)", again.availability.busyGrid(tan.getId(), week)[2][20]);
         check("event kept", again.events.findById(jam.getId()).getName().equals("Java Jam"));
         check("photo name kept", ((LostFoundPost) again.posts.findById(um.getId())).getPhoto().equals(um.getPhoto()));
+        model.ChatMessage[] kept = again.chat.getFor(ali.getId(), 10);
+        check("answer note kept", kept.length > 1 && kept[kept.length - 1].toJson().contains("General answer"));
+        check("no note on other answers", kept.length > 1 && !kept[kept.length - 2].toJson().contains("General answer"));
         check("chat kept", again.chat.getFor(ali.getId(), 10).length >= 2);
 
         System.out.println("\nRESULT: " + pass + " passed, " + fail + " failed");

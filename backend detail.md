@@ -31,7 +31,7 @@
 | courses.txt | `userId\|code\|name\|attended\|total` |
 | assignments.txt | `id\|userId\|courseCode\|title\|YYYY-MM-DD\|DONE/NOT_DONE` |
 | resumes.txt | `userId\|dreamRole\|skills\|education\|experience\|projects\|SIMPLE/PROFESSIONAL` |
-| chat_history.txt | `userId\|time\|USER/AI\|text` |
+| chat_history.txt | `userId\|time\|USER/AI\|text\|note`（note = 答案来源标记，旧的没有 note 也能读） |
 | campus_info.txt | `keyword1,keyword2\|answer`（**还是 `[SAMPLE]`，要换成 UM 官网的内容**） |
 | banned_words.txt | 一行一个 |
 | ai_log.txt | `yyyy-MM-dd HH:mm:ss\|userId\|feature\|reply` |
