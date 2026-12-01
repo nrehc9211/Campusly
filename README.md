@@ -224,10 +224,10 @@ The last line must be `RESULT: 153 passed, 0 failed`.
 - **AI:** ILMU by YTL AI Labs in the product; Claude Code was used as a coding assistant.
 
 ## Team
-Group: ____________  Lecturer: ____________  Video: ____________
+**Group 42, Team Name** · Lecturer: PROF. TS. DR. NOR BADRUL ANUAR BIN JUMA'AT · Video: ____________
 
-| Name | Matric No. | Role |
-|---|---|---|
-| Tan Kai Xue | 24200742 | Leader, full-stack developer |
-| Chew Sian Chern | 24213122 | Full-stack developer |
-| Sim Jia Yi | 24222371 | Data engineer |
+| Name | Matric No. | Role | Main work |
+|---|---|---|---|
+| Tan Kai Xue | 24200742 | Leader, full-stack developer | application, text menu, AI, exceptions, Welcome and log in pages |
+| Chew Sian Chern | 24213122 | Full-stack developer | accounts, teams, posts, calendar, résumé, tickets, contact, web API, Figma design and most web pages |
+| Sim Jia Yi | 24222371 | Data engineer | txt files, question data and search, courses, imports, reports, tests |
