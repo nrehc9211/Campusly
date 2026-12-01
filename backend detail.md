@@ -478,3 +478,4 @@ Figma prompt 在 `figma prompt teammate 20261126.md`（Claude 先检查了 Figma
 
 
 - `CampusAssistant.readReply`：AI 选错标记（例如写 [GENERAL] 但内容写明来自 [Q196]）时，Java 用内容里真正送出过的题号当来源，并去掉 "hmm, actually…" 这种第一行。
+- `CampusAssistant.matches`：AI 没写来源时，Java 比对答案和送出的每一题：数字必须全部都在该题里，长单词要有一半以上（少于两个数字时 80%）相同，才显示 "Matches the FAQ: Q196."。

@@ -193,12 +193,12 @@ In `data/`, UTF-8. Fields are separated by `|`. Inside a field, `|` is saved as 
 Other files: `uploads/` (photos; `posts.txt` keeps the file name), `output/otp_outbox.txt` (simulated emails), `output/resume_<id>.txt` (text copy of a saved résumé).
 
 ## Tests
-`test/BackendTest.java` runs **158 checks** of the rules, the exceptions and the reload after a restart. It changes the data files, so run it in a **copy** of this folder:
+`test/BackendTest.java` runs **161 checks** of the rules, the exceptions and the reload after a restart. It changes the data files, so run it in a **copy** of this folder:
 ```
 javac -d out -sourcepath "src;test" test/BackendTest.java      (Mac / Linux: "src:test")
 java -cp out BackendTest
 ```
-The last line must be `RESULT: 158 passed, 0 failed`.
+The last line must be `RESULT: 161 passed, 0 failed`.
 
 ## Troubleshooting
 | Problem | What to do |
