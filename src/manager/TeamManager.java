@@ -39,6 +39,7 @@ public class TeamManager {
         this.events = events;
     }
 
+    /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
     public void load() {
         requestCount = 0;
         nextNumber = 1;
@@ -61,6 +62,7 @@ public class TeamManager {
         }
     }
 
+    /** Writes every stored object back to its txt file. */
     public void save() {
         String[] lines = new String[requestCount];
         for (int i = 0; i < requestCount; i++) {
@@ -111,6 +113,7 @@ public class TeamManager {
         return r;
     }
 
+    /** Position in the array found with a loop, or -1. */
     private int indexOf(String requestId) {
         for (int i = 0; i < requestCount; i++) {
             if (requests[i].getId().equalsIgnoreCase(requestId.trim())) {
@@ -178,7 +181,7 @@ public class TeamManager {
         model.Event ev = events.findById(team.getEventId());
         User[] members = getMembers(team.getId());
         for (int i = 0; i < members.length; i++) {
-            calendar.addTeamEvent(members[i].getId(), ev.getName() + " – Team " + team.getTitle(),
+            calendar.addTeamEvent(members[i].getId(), ev.getName() + " \u2013 Team " + team.getTitle(),
                 ev.getDate(), "09:00", "18:00", team.getId());
         }
         return members.length;
@@ -349,6 +352,7 @@ public class TeamManager {
         return n;
     }
 
+    /** Join requests that nobody has answered yet. */
     public int countPending() {
         int n = 0;
         for (int i = 0; i < requestCount; i++) {

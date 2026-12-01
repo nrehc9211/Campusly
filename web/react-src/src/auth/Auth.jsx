@@ -1,11 +1,11 @@
 // Log in / Create account (Auth v2 content, v3 galaxy look).
-// - Full-screen React Bits Galaxy background; pressing the form panel or its buttons = warp jump.
+// - Full-screen SpaceDrift background: space slowly drifts past, clicks do nothing.
 // - Curtain: the hero covers the screen until the pointer reaches the right half, then it becomes a
 //   card on the left (and stays open). The card is a React Bits FlipCard (front 3D scene, back slogans).
 // - All checks happen in Java: the form only sends what the user typed and shows Java's answer.
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import Galaxy from '../components/Galaxy.jsx';
+import SpaceDrift from '../components/SpaceDrift.jsx';
 import FlipCard from '../components/FlipCard.jsx';
 import Icon from '../components/Icon.jsx';
 import HeroScene from './HeroScene.jsx';
@@ -59,6 +59,14 @@ function LoginForm({ api, onLoggedIn, go }) {
   const [busy, setBusy] = useState(false);
   const bad = err ? fieldFor('login', err.message) : null;
   const locked = !!err && /locked/i.test(err.message);
+  const [demoAdmin, setDemoAdmin] = useState(false);   // Java says if this computer may use the demo Admin
+  useEffect(() => { api('auth/me').then(j => setDemoAdmin(!!j.demoAdmin)).catch(() => {}); }, [api]);
+  const enterAdmin = async () => {
+    setBusy(true);
+    try { await api('auth/demoadmin', {}); setErr(null); await onLoggedIn(); }
+    catch (x) { setErr(x); }
+    finally { setBusy(false); }
+  };
   const submit = async e => {
     e.preventDefault(); setBusy(true);
     try { await api('auth/login', { login, password }); setErr(null); await onLoggedIn(); }
@@ -80,6 +88,7 @@ function LoginForm({ api, onLoggedIn, go }) {
       <div className="a-actions">
         <CosmicButton type="submit" block size="lg" disabled={busy || locked}>{busy ? 'Checking…' : t.primary}<Icon name="arrow" size={17} /></CosmicButton>
         <button type="button" className="g-btn ghost block lg" onClick={() => go('#/signup')}>{t.secondary}</button>
+        {demoAdmin && <button type="button" className="g-btn ghost block lg" onClick={enterAdmin} disabled={busy}>{t.demoAdmin}</button>}
         <ErrorBanner err={err} />
       </div>
     </form>
@@ -164,7 +173,6 @@ const EASE = [0.22, 1, 0.36, 1];
 export default function Auth({ mode = 'login', api, onLoggedIn, onSignedUp, go }) {
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(!!reduce);
-  const [warp, setWarp] = useState(0);
   const [settled, setSettled] = useState(!!reduce);   // true when the card has finished shrinking
   const { vw, vh } = useWindowSize();
 
@@ -184,7 +192,7 @@ export default function Auth({ mode = 'login', api, onLoggedIn, onSignedUp, go }
   const cardW = phone ? vw - 40 : Math.min(620, Math.round(vw * 0.44));
   const cardH = phone ? Math.round(vh * 0.4) - 60 : vh - 152, gap = phone ? 20 : 40;
   // the 3D picture keeps its size and is only scaled, so nothing is redrawn at a new size while it moves
-  const sceneScale = open && !phone ? Math.min(1, cardW / (vh * 1.12), cardH / (vh * 0.97)) : 1;
+  const sceneScale = open && !phone ? Math.min(1, cardW / (vh * 1.12), cardH / (vh * 1.08)) : 1;
   const heroTarget = open
     ? { left: gap, top: gap, width: cardW, height: cardH, borderRadius: 28 }
     : { left: 0, top: 0, width: vw, height: vh, borderRadius: 0 };
@@ -192,11 +200,10 @@ export default function Auth({ mode = 'login', api, onLoggedIn, onSignedUp, go }
   return (
     <div className={'auth' + (open ? ' is-open' : '')}>
       <div className="auth-bg" aria-hidden="true">
-        <Galaxy transparent={false} backgroundColor="#05060f" clickWarp={false} warpSignal={warp} density={1.1} glowIntensity={0.35}
-          starSpeed={0.45} hueShift={240} saturation={0.45} twinkleIntensity={0.4} mouseRepulsion repulsionStrength={1.6} />
+        <SpaceDrift />
       </div>
 
-      <main className="auth-form-side" onPointerDown={() => setWarp(w => w + 1)}>
+      <main className="auth-form-side">
         <motion.div className="auth-panel glass" initial={false} animate={open ? { opacity: 1, x: 0, scale: 1 } : { opacity: 0, x: 140, scale: 0.94 }}
           transition={reduce ? { duration: 0 } : { opacity: { duration: 0.45, delay: 0.4 }, default: { type: 'spring', stiffness: 120, damping: 17, delay: 0.4 } }}>
           <AnimatePresence mode="wait" initial={false}>

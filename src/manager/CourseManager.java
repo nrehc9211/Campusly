@@ -15,9 +15,9 @@ import util.TextUtil;
 
 /**
  * Spectrum part, three plain arrays with their own counters:
- *   Course[]       – the courses a student takes (code + name)
- *   ClassSession[] – their weekly class timetable (day, time, location, online/offline)
- *   Assignment[]   – assignments and deadlines
+ *   Course[]       - the courses a student takes (code + name)
+ *   ClassSession[] - their weekly class timetable (day, time, location, online/offline)
+ *   Assignment[]   - assignments and deadlines
  * A student only sees their own. Data can be typed in, or imported from text / data/spectrum_import.txt.
  */
 public class CourseManager {
@@ -38,6 +38,7 @@ public class CourseManager {
 
     // ---------- file I/O ----------
 
+    /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
     public void load() {
         courseCount = 0;
         String[] lines = FileManager.readLines(FileManager.COURSES_FILE);
@@ -102,6 +103,7 @@ public class CourseManager {
         }
     }
 
+    /** Writes every stored object back to its txt file. */
     public void save() {
         String[] lines = new String[courseCount];
         for (int i = 0; i < courseCount; i++) {
@@ -124,6 +126,7 @@ public class CourseManager {
 
     // ---------- courses ----------
 
+    /** Position of this student's course, or -1. */
     private int indexOfCourse(String studentId, String code) {
         for (int i = 0; i < courseCount; i++) {
             if (courses[i].getStudentId().equals(studentId) && courses[i].getCode().equalsIgnoreCase(code.trim())) {
@@ -133,6 +136,7 @@ public class CourseManager {
         return -1;
     }
 
+    /** Checks a course code and returns it in capital letters. */
     private static String checkCode(String code) throws InvalidInputException {
         String c = TextUtil.requireText("Course code", code, 10).toUpperCase();
         if (!TextUtil.isAlphanumeric(c)) {
@@ -255,6 +259,7 @@ public class CourseManager {
 
     // ---------- weekly class timetable ----------
 
+    /** True for a time written as HH:mm. */
     private static boolean validTime(String t) {
         if (t == null || t.length() != 5 || t.charAt(2) != ':') {
             return false;
@@ -305,7 +310,7 @@ public class CourseManager {
         for (int i = 0; i < classCount; i++) {
             if (classes[i].getStudentId().equals(s.getId()) && classes[i].overlaps(d, sm, em)) {
                 throw new ScheduleConflictException("This class overlaps your " + classes[i].getCourseCode() + " "
-                    + classes[i].getTypeLabel() + " on " + d + " " + classes[i].getStart() + "–" + classes[i].getEnd() + ".");
+                    + classes[i].getTypeLabel() + " on " + d + " " + classes[i].getStart() + "\u2013" + classes[i].getEnd() + ".");
             }
         }
         if (classCount == MAX_CLASSES) {
@@ -326,6 +331,7 @@ public class CourseManager {
         return cs;
     }
 
+    /** Position of a class, or -1. */
     private int indexOfClassId(String id) {
         for (int i = 0; i < classCount; i++) {
             if (classes[i].getId().equalsIgnoreCase(id == null ? "" : id.trim())) {
@@ -335,6 +341,7 @@ public class CourseManager {
         return -1;
     }
 
+    /** Deletes one of the student's own classes. */
     public void deleteClass(Student s, String id) throws NotFoundException, UnauthorizedException {
         int idx = indexOfClassId(id);
         if (idx == -1) {
@@ -347,6 +354,7 @@ public class CourseManager {
         save();
     }
 
+    /** Removes a class and moves the later ones left. */
     private void removeClassAt(int idx) {
         for (int i = idx; i < classCount - 1; i++) {
             classes[i] = classes[i + 1];
@@ -383,6 +391,7 @@ public class CourseManager {
         return result;
     }
 
+    /** Number used to sort classes by day and start time. */
     private static int sortKey(ClassSession c) {
         return c.getDayIndex() * 24 * 60 + c.getStartMinutes();
     }
@@ -410,6 +419,7 @@ public class CourseManager {
 
     // ---------- assignments ----------
 
+    /** Position of a deadline with this title, or -1. */
     private int indexOfAssignment(String studentId, String code, String title) {
         for (int i = 0; i < assignmentCount; i++) {
             if (assignments[i].getStudentId().equals(studentId)
@@ -421,6 +431,7 @@ public class CourseManager {
         return -1;
     }
 
+    /** Position of a deadline ID, or -1. */
     private int indexOfAssignmentId(String id) {
         for (int i = 0; i < assignmentCount; i++) {
             if (assignments[i].getId().equalsIgnoreCase(id.trim())) {
@@ -454,6 +465,7 @@ public class CourseManager {
         return a;
     }
 
+    /** The deadline if it belongs to this student, otherwise an exception. */
     private Assignment findOwnAssignment(Student s, String id) throws NotFoundException, UnauthorizedException {
         int idx = indexOfAssignmentId(id);
         if (idx == -1) {
@@ -465,17 +477,20 @@ public class CourseManager {
         return assignments[idx];
     }
 
+    /** Marks one of the student's own deadlines as done. */
     public void markAssignmentDone(Student s, String id) throws NotFoundException, UnauthorizedException {
         findOwnAssignment(s, id).markDone();
         save();
     }
 
+    /** Deletes one of the student's own deadlines. */
     public void deleteAssignment(Student s, String id) throws NotFoundException, UnauthorizedException {
         findOwnAssignment(s, id);
         removeAssignmentAt(indexOfAssignmentId(id));
         save();
     }
 
+    /** Removes a deadline and moves the later ones left. */
     private void removeAssignmentAt(int idx) {
         for (int i = idx; i < assignmentCount - 1; i++) {
             assignments[i] = assignments[i + 1];
@@ -634,7 +649,7 @@ public class CourseManager {
             }
         }
         return "Imported " + newCourses + " new course(s) and " + newAssignments
-            + " new assignment(s). Skipped " + skipped + " event(s) without a course code. Class times are not in the export – please add your timetable.";
+            + " new assignment(s). Skipped " + skipped + " event(s) without a course code. Class times are not in the export \u2013 please add your timetable.";
     }
 
     /** First word that looks like a UM course code: 3 letters + 4 digits, e.g. WIA1002. */

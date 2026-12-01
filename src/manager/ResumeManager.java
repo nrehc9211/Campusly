@@ -10,10 +10,10 @@ import util.FileManager;
 import util.TextUtil;
 
 /**
- * Stores each student's Harvard-style résumé (Resume[] + counter). One résumé per student:
+ * Stores each student's Harvard-style resume (Resume[] + counter). One resume per student:
  * saving again replaces the old one.
- * resumes.txt         – the contact header (see Resume)
- * resume_entries.txt  – the education / experience / project / skill blocks (see ResumeEntry)
+ * resumes.txt         - the contact header (see Resume)
+ * resume_entries.txt  - the education / experience / project / skill blocks (see ResumeEntry)
  */
 public class ResumeManager {
     private static final int MAX_RESUMES = 200;
@@ -21,6 +21,7 @@ public class ResumeManager {
     private Resume[] resumes = new Resume[MAX_RESUMES];
     private int resumeCount = 0;
 
+    /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
     public void load() {
         resumeCount = 0;
         String[] lines = FileManager.readLines(FileManager.RESUMES_FILE);
@@ -46,6 +47,7 @@ public class ResumeManager {
         }
     }
 
+    /** Writes every stored object back to its txt file. */
     public void save() {
         String[] lines = new String[resumeCount];
         int total = 0;
@@ -66,6 +68,7 @@ public class ResumeManager {
         FileManager.writeLines(FileManager.RESUME_ENTRIES_FILE, entryLines, k);
     }
 
+    /** Position in the array found with a loop, or -1. */
     private int indexOf(String studentId) {
         for (int i = 0; i < resumeCount; i++) {
             if (resumes[i].getStudentId().equals(studentId)) {
@@ -76,7 +79,7 @@ public class ResumeManager {
     }
 
     /**
-     * Saves the whole résumé sent by the web page. 'data' is our own line format, one block per line,
+     * Saves the whole resume sent by the web page. 'data' is our own line format, one block per line,
      * every field escaped like the txt files (TextUtil.escape):
      *   CONTACT|fullName|email|phone|location|linkedin|website
      *   EDU|institution|degree|location|gpa|start|end|details      (details/bullets: lines joined by \n)
@@ -88,7 +91,7 @@ public class ResumeManager {
      */
     public Resume saveResume(Student s, String data) throws InvalidInputException, ArrayFullException {
         if (TextUtil.isBlank(data)) {
-            throw new InvalidInputException("The résumé is empty.");
+            throw new InvalidInputException("The r\u00e9sum\u00e9 is empty.");
         }
         String[] lines = data.replace("\r", "").split("\n");
         Resume r = null;
@@ -125,16 +128,16 @@ public class ResumeManager {
             ResumeEntry e = ResumeEntry.create(kind, s.getId(), limit("Name", f[1], 120), limit("Field", f[2], 300),
                 limit("Field", f[3], 120), limit("Field", f[4], 60), f[5], f[6], bullets);
             if (e == null) {
-                throw new InvalidInputException("Unknown résumé part: " + kind);
+                throw new InvalidInputException("Unknown r\u00e9sum\u00e9 part: " + kind);
             }
             if (!r.addEntry(e)) {
-                throw new InvalidInputException("At most " + Resume.MAX_ENTRIES + " entries in one résumé.");
+                throw new InvalidInputException("At most " + Resume.MAX_ENTRIES + " entries in one r\u00e9sum\u00e9.");
             }
         }
         int idx = indexOf(s.getId());
         if (idx == -1) {
             if (resumeCount == MAX_RESUMES) {
-                throw new ArrayFullException("No more résumés can be saved (max " + MAX_RESUMES + ").");
+                throw new ArrayFullException("No more r\u00e9sum\u00e9s can be saved (max " + MAX_RESUMES + ").");
             }
             resumes[resumeCount] = r;
             resumeCount++;
@@ -146,6 +149,7 @@ public class ResumeManager {
         return r;
     }
 
+    /** Fills missing fields with empty text. */
     private static String[] pad(String[] f, int n) {
         if (f.length >= n) {
             return f;
@@ -157,6 +161,7 @@ public class ResumeManager {
         return out;
     }
 
+    /** Checks the length of one field. */
     private static String limit(String label, String value, int max) throws InvalidInputException {
         String v = value == null ? "" : value.trim();
         if (v.length() > max) {
@@ -168,15 +173,16 @@ public class ResumeManager {
     public Resume getResume(String studentId) throws NotFoundException {
         int idx = indexOf(studentId);
         if (idx == -1) {
-            throw new NotFoundException("You have not saved a résumé yet.");
+            throw new NotFoundException("You have not saved a r\u00e9sum\u00e9 yet.");
         }
         return resumes[idx];
     }
 
+    /** Deletes the student's own resume. */
     public void deleteResume(Student s) throws NotFoundException {
         int idx = indexOf(s.getId());
         if (idx == -1) {
-            throw new NotFoundException("You have not saved a résumé yet.");
+            throw new NotFoundException("You have not saved a r\u00e9sum\u00e9 yet.");
         }
         for (int i = idx; i < resumeCount - 1; i++) {
             resumes[i] = resumes[i + 1];

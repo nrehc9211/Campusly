@@ -23,6 +23,7 @@ import manager.PostManager;
 import manager.ReportGenerator;
 import manager.ResumeManager;
 import manager.TeamManager;
+import manager.TicketManager;
 import manager.UserManager;
 import model.LostFoundPost;
 import model.Post;
@@ -37,6 +38,9 @@ import util.FileManager;
  * to reach the backend. It also holds the few actions that need two managers together.
  */
 public class ServiceHub {
+    /** The website and the text menu share the managers: only the one that holds this lock may use them. */
+    public final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
+
     public final Config config;
     public final UserManager users;
     public final PostManager posts;
@@ -44,6 +48,7 @@ public class ServiceHub {
     public final CourseManager courses;
     public final ResumeManager resumes;
     public final FaqManager faq;
+    public final TicketManager tickets;
     public final EventManager events;
     public final CalendarManager calendar;
     public final GoogleCalendarService google;
@@ -75,12 +80,13 @@ public class ServiceHub {
         resumes.load();
         faq = new FaqManager();
         faq.load();
+        tickets = new TicketManager();
+        tickets.load();
         events = new EventManager();
         events.load();
         calendar = new CalendarManager(courses);
         calendar.load();
         google = new GoogleCalendarService(calendar);
-        google.load();
         teams.connect(calendar, events);
         availability = new AvailabilityCalculator(calendar);
         chat = new ChatHistoryManager();

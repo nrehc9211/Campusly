@@ -47,10 +47,11 @@ public class TeamFitAssistant {
             AILogger.log(s.getId(), "TEAM_FIT", reply);
             return new AIResult(reply, true, null);
         } catch (AIServiceException e) {
-            return new AIResult(facts, false, "AI is unavailable (" + e.getMessage() + ") – showing Java's calculation only.");
+            return new AIResult(facts, false, "AI is unavailable (" + e.getMessage() + ") \u2013 showing Java's calculation only.");
         }
     }
 
+    /** Explains how well the student fits one team, using only the numbers Java calculated. */
     public AIResult explain(Student s, String teamId)
             throws NotFoundException, InvalidInputException, AILimitExceededException {
         TeamFit fit = teams.calculateFit(s, teamId);

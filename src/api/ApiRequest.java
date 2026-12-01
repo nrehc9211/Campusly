@@ -8,7 +8,7 @@ import model.User;
 /**
  * One request from the web page. The parameters come from the URL (?a=1&b=2) and from the
  * form body the page sends (same a=1&b=2 format). They are stored in two parallel arrays
- * (keys[] and values[]) with a counter – no HashMap.
+ * (keys[] and values[]) with a counter - no HashMap.
  */
 public class ApiRequest {
     private static final int MAX_PARAMS = 64;
@@ -20,6 +20,7 @@ public class ApiRequest {
     private User user;                 // set by the server from the session cookie (null = not logged in)
     private String newSessionToken;    // set by AuthApi after login / sign-up
     private boolean logout;
+    private boolean local;             // true = typed on this computer (localhost), not through a public link
 
     public ApiRequest(String method, String query, String body) {
         this.method = method;
@@ -27,6 +28,7 @@ public class ApiRequest {
         parse(body);
     }
 
+    /** Splits a=1&b=2 into the two parallel arrays. */
     private void parse(String s) {
         if (s == null || s.isEmpty()) {
             return;
@@ -52,6 +54,7 @@ public class ApiRequest {
         return "";
     }
 
+    /** A parameter as a whole number, or InvalidInputException. */
     public int getInt(String key, String label) throws InvalidInputException {
         try {
             return Integer.parseInt(get(key).trim());
@@ -60,6 +63,7 @@ public class ApiRequest {
         }
     }
 
+    /** A parameter as a number, or InvalidInputException. */
     public double getDouble(String key, String label) throws InvalidInputException {
         try {
             return Double.parseDouble(get(key).trim());
@@ -76,6 +80,8 @@ public class ApiRequest {
     public void setUser(User user) { this.user = user; }
     public String getNewSessionToken() { return newSessionToken; }
     public void setNewSessionToken(String t) { this.newSessionToken = t; }
+    public boolean isLocal() { return local; }
+    public void setLocal(boolean local) { this.local = local; }
     public boolean isLogout() { return logout; }
     public void setLogout(boolean logout) { this.logout = logout; }
 }

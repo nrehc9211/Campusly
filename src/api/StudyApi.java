@@ -21,7 +21,7 @@ import util.TextUtil;
 /**
  * /api/spectrum/..., /api/calendar/... and /api/resume/...
  * Courses, the weekly class timetable, deadlines, Spectrum import, AI study planner,
- * the weekly calendar (own and other people's free/busy) and the résumé builder.
+ * the weekly calendar (own and other people's free/busy) and the resume builder.
  */
 public class StudyApi extends ApiHandler {
 
@@ -78,15 +78,9 @@ public class StudyApi extends ApiHandler {
             // ---------- Calendar ----------
             case "week": return week(r);
             case "range": return range(r);
-            case "google": {
-                User u = needUser(r);
-                return okJson().put("connected", hub.google.isConnected(u.getId())).put("syncedAt", hub.google.getSyncedAt(u.getId())).toString();
-            }
-            case "googleconnect": return okJson().put("events", hub.google.connect(needUser(r), r.get("url"))).toString();
-            case "googlesync": return okJson().put("events", hub.google.sync(needUser(r))).toString();
             case "googleimport": return okJson().put("events", hub.google.importText(needUser(r), r.get("text"))).toString();
-            case "googledisconnect": {
-                hub.google.disconnect(needUser(r).getId());
+            case "googleremove": {
+                hub.google.removeAll(needUser(r).getId());
                 return ok();
             }
             case "addactivity": {
@@ -103,7 +97,7 @@ public class StudyApi extends ApiHandler {
                 hub.calendar.deleteActivity(needUser(r), r.get("id"));
                 return ok();
             }
-            // ---------- Résumé ----------
+            // ---------- Resume ----------
             case "getresume": {
                 Student s = needStudent(r);
                 try {
@@ -113,7 +107,7 @@ public class StudyApi extends ApiHandler {
                     return okJson().putRaw("resume", "null").putRaw("checks", "[]").toString();
                 }
             }
-            case "saveresume": {                            // saves, then returns the Résumé check
+            case "saveresume": {                            // saves, then returns the Resume check
                 Resume res = hub.resumes.saveResume(needStudent(r), r.get("data"));
                 return okJson().putRaw("checks", checksJson(res)).put("lines", res.estimateLines()).toString();
             }
@@ -130,6 +124,7 @@ public class StudyApi extends ApiHandler {
         }
     }
 
+    /** Courses, classes and deadlines of one student. */
     private String spectrum(Student s) {
         Course[] cs = hub.courses.getCoursesFor(s.getId());
         String[] ci = new String[cs.length];
@@ -158,7 +153,7 @@ public class StudyApi extends ApiHandler {
         return c == null ? "null" : c.toJson(hub.courses.courseName(s.getId(), c.getCourseCode()));
     }
 
-    /** The Résumé check as JSON: [{severity, where, message}, ...]. */
+    /** The Resume check as JSON: [{severity, where, message}, ...]. */
     private static String checksJson(Resume res) {
         String[] lines = res.check();
         String[] items = new String[lines.length];

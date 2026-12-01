@@ -4,11 +4,11 @@ import util.JsonBuilder;
 import util.TextUtil;
 
 /**
- * One block of a Harvard-style résumé (inheritance hierarchy #4).
- *   EducationEntry  – institution, degree, location, GPA, detail lines
- *   ExperienceEntry – organisation, role, location, bullet points
- *   ProjectEntry    – project name, tech stack, link, date, bullet points
- *   SkillGroup      – a label and its items, e.g. "Languages: Java, Python"
+ * One block of a Harvard-style resume (inheritance hierarchy #4).
+ *   EducationEntry  - institution, degree, location, GPA, detail lines
+ *   ExperienceEntry - organisation, role, location, bullet points
+ *   ProjectEntry    - project name, tech stack, link, date, bullet points
+ *   SkillGroup      - a label and its items, e.g. "Languages: Java, Python"
  * The four kinds share the same six text slots (a, b, c, d, start, end) and a bullet list,
  * so they can live in ONE ResumeEntry[] array and ONE file. Each subclass says what the slots mean
  * and overrides getKind(), getSectionTitle(), checkProblems() and toPlainText() (polymorphism).
@@ -67,7 +67,7 @@ public abstract class ResumeEntry {
     /** The Harvard section heading this entry goes under, e.g. "EDUCATION". */
     public abstract String getSectionTitle();
 
-    /** The name shown in the Résumé check, e.g. "Experience · Grab". */
+    /** The name shown in the Resume check, e.g. "Experience - Grab". */
     public abstract String getWhere();
 
     /**
@@ -104,11 +104,11 @@ public abstract class ResumeEntry {
         return date;
     }
 
-    /** "Sep 2024 – Present". */
+    /** "Sep 2024 - Present". */
     public String getDateRange() {
         String s = formatDate(start), e = formatDate(end);
         if (!s.isEmpty() && !e.isEmpty()) {
-            return s + " – " + e;
+            return s + " \u2013 " + e;
         }
         return s.isEmpty() ? e : s;
     }
@@ -166,8 +166,8 @@ public abstract class ResumeEntry {
             String low = bullets[i].toLowerCase();
             for (int k = 0; k < WEAK_STARTS.length; k++) {
                 if (low.startsWith(WEAK_STARTS[k])) {
-                    n = add(out, n, "warning", getWhere(), "“" + TextUtil.shorten(bullets[i], 40) + "” starts with “"
-                        + bullets[i].substring(0, WEAK_STARTS[k].trim().length()) + "”. Say what you did: Built…, Led…, Reduced…");
+                    n = add(out, n, "warning", getWhere(), "\u201c" + TextUtil.shorten(bullets[i], 40) + "\u201d starts with \u201c"
+                        + bullets[i].substring(0, WEAK_STARTS[k].trim().length()) + "\u201d. Say what you did: Built\u2026, Led\u2026, Reduced\u2026");
                     break;
                 }
             }
@@ -175,6 +175,7 @@ public abstract class ResumeEntry {
         return n;
     }
 
+    /** The bullet points as text lines. */
     protected String bulletsText(String prefix) {
         String t = "";
         for (int i = 0; i < bulletCount; i++) {
@@ -191,10 +192,12 @@ public abstract class ResumeEntry {
         return t;
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(studentId, getKind(), a, b, c, d, start, end, getBulletsJoined());
     }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson() {
         String[] items = new String[bulletCount];
         for (int i = 0; i < bulletCount; i++) {

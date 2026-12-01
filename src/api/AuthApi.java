@@ -4,6 +4,7 @@ import app.ServiceHub;
 import exception.AIServiceException;
 import exception.CampuslyException;
 import exception.InvalidInputException;
+import exception.UnauthorizedException;
 import java.time.LocalDate;
 import manager.ApiKeyManager;
 import manager.AvailabilityCalculator;
@@ -31,7 +32,7 @@ public class AuthApi extends ApiHandler {
         switch (action) {
             case "me": {
                 if (r.getUser() == null) {
-                    return okJson().put("loggedIn", false).toString();
+                    return okJson().put("loggedIn", false).put("demoAdmin", demoAdminAllowed(r)).toString();
                 }
                 return okJson().put("loggedIn", true).putRaw("user", r.getUser().toOwnJson())
                     .put("aiConfigured", hub.ai.isConfiguredFor(r.getUser().getId()))
@@ -72,6 +73,14 @@ public class AuthApi extends ApiHandler {
                 r.setNewSessionToken(sessions.create(u.getId()));
                 return okJson().putRaw("user", u.toOwnJson()).toString();
             }
+            case "demoadmin": {      // one-click Admin of the demo version: only on this computer, see demoAdminAllowed
+                if (!r.isPost() || !demoAdminAllowed(r)) {
+                    throw new UnauthorizedException("Demo Admin works only on the computer that runs Campusly.");
+                }
+                User u = hub.users.findById("admin");
+                r.setNewSessionToken(sessions.create(u.getId()));
+                return okJson().putRaw("user", u.toOwnJson()).toString();
+            }
             case "logout": {
                 r.setLogout(true);
                 return ok();
@@ -100,6 +109,11 @@ public class AuthApi extends ApiHandler {
             default:
                 return null;
         }
+    }
+
+    /** The page was opened on localhost. DEMO_ADMIN=0 in config.txt switches it off. */
+    private boolean demoAdminAllowed(ApiRequest r) {
+        return r.isLocal() && hub.config.getInt("DEMO_ADMIN", 1) == 1;
     }
 
     /** Teams this user hosts or belongs to: [{"id","title","role"}]. */

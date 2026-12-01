@@ -18,10 +18,10 @@ public class ClassEntry extends CalendarEntry {
         super(id, ownerId, title, date, start, end, "BUSY", "", "NONE", "");
     }
 
-    /** "WIX1002 Lecture · DK1" or "WIX1002 Tutorial · Online". */
+    /** "WIX1002 Lecture - DK1" or "WIX1002 Tutorial - Online". */
     private static String titleOf(ClassSession c, String courseName) {
         String where = c.getMode().equals("ONLINE") ? "Online" : c.getLocation();
-        return c.getCourseCode() + " " + c.getTypeLabel() + (where.isEmpty() ? "" : " · " + where);
+        return c.getCourseCode() + " " + c.getTypeLabel() + (where.isEmpty() ? "" : " \u00b7 " + where);
     }
 
     @Override

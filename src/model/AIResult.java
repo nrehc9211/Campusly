@@ -20,6 +20,7 @@ public class AIResult {
     public boolean isFromAI() { return fromAI; }
     public String getNote() { return note; }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson() {
         return new util.JsonBuilder().put("text", text).put("fromAI", fromAI).put("note", note).toString();
     }

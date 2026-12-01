@@ -14,7 +14,7 @@ public class ProjectEntry extends ResumeEntry {
     public String getSectionTitle() { return "PROJECTS"; }
 
     @Override
-    public String getWhere() { return "Projects · " + (a.isEmpty() ? "entry" : a); }
+    public String getWhere() { return "Projects \u00b7 " + (a.isEmpty() ? "entry" : a); }
 
     @Override
     public int checkProblems(String[] out, int n) {
@@ -22,7 +22,7 @@ public class ProjectEntry extends ResumeEntry {
             n = add(out, n, "error", getWhere(), "Add the project name.");
         }
         if (!c.isEmpty() && (c.indexOf('.') == -1 || c.indexOf(' ') != -1)) {
-            n = add(out, n, "error", getWhere(), "This doesn’t look like a web address. Example: github.com/you/project");
+            n = add(out, n, "error", getWhere(), "This doesn\u2019t look like a web address. Example: github.com/you/project");
         }
         if (bulletCount == 0) {
             n = add(out, n, "warning", getWhere(), "Add a bullet that says what the project does and what you built.");

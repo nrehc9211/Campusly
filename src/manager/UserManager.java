@@ -26,6 +26,7 @@ public class UserManager {
     private int userCount = 0;
     private int nextNumber = 1;                          // for U0001, U0002, ...
 
+    /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
     public void load() {
         userCount = 0;
         nextNumber = 1;
@@ -62,6 +63,7 @@ public class UserManager {
         }
     }
 
+    /** Writes every stored object back to its txt file. */
     public void save() {
         String[] lines = new String[userCount];
         for (int i = 0; i < userCount; i++) {
@@ -70,6 +72,7 @@ public class UserManager {
         FileManager.writeLines(FileManager.USERS_FILE, lines, userCount);
     }
 
+    /** True if an Admin account was loaded. */
     private boolean hasAdmin() {
         for (int i = 0; i < userCount; i++) {
             if (users[i] instanceof Admin) {
@@ -79,6 +82,7 @@ public class UserManager {
         return false;
     }
 
+    /** Position of a user ID, or -1. */
     private int indexOfId(String id) {
         for (int i = 0; i < userCount; i++) {
             if (users[i].getId().equalsIgnoreCase(id.trim())) {
@@ -88,6 +92,7 @@ public class UserManager {
         return -1;
     }
 
+    /** Position of an email, or -1. */
     private int indexOfEmail(String email) {
         for (int i = 0; i < userCount; i++) {
             if (users[i].getEmail().equalsIgnoreCase(email.trim())) {
@@ -97,6 +102,7 @@ public class UserManager {
         return -1;
     }
 
+    /** Position of a student ID, or -1. */
     private int indexOfStudentId(String studentId) {
         for (int i = 0; i < userCount; i++) {
             if (!TextUtil.isBlank(users[i].getStudentId()) && users[i].getStudentId().equalsIgnoreCase(studentId.trim())) {
@@ -169,6 +175,7 @@ public class UserManager {
         return users[idx];
     }
 
+    /** The user with this ID, or NotFoundException. */
     public User findById(String id) throws NotFoundException {
         int idx = TextUtil.isBlank(id) ? -1 : indexOfId(id);
         if (idx == -1) {
@@ -209,10 +216,11 @@ public class UserManager {
     /** Teammate features need a complete profile. */
     public static void requireCompleteProfile(User user) throws InvalidInputException {
         if (!user.isProfileComplete()) {
-            throw new InvalidInputException("Complete your profile first – teammates need to see your name, student ID, skills and availability.");
+            throw new InvalidInputException("Complete your profile first \u2013 teammates need to see your name, student ID, skills and availability.");
         }
     }
 
+    /** Changes the password after checking the old one. */
     public void changePassword(User user, String oldPassword, String newPassword) throws InvalidInputException {
         if (!user.checkPassword(oldPassword)) {
             throw new InvalidInputException("Current password is wrong.");
@@ -226,6 +234,7 @@ public class UserManager {
 
     // ---------- Admin only ----------
 
+    /** Business rule: only the Admin may do this. */
     private void requireAdmin(User requester) throws UnauthorizedException {
         if (!(requester instanceof Admin)) {
             throw new UnauthorizedException("Only the Admin can do this.");
@@ -246,6 +255,7 @@ public class UserManager {
         return idx != -1 && failedAttempts[idx] >= MAX_ATTEMPTS;
     }
 
+    /** The Admin unlocks an account after 3 wrong passwords. */
     public void unlock(User requester, String id) throws UnauthorizedException, NotFoundException {
         requireAdmin(requester);
         int idx = indexOfId(id);
@@ -275,6 +285,7 @@ public class UserManager {
         save();
     }
 
+    /** Number of students or admins. */
     public int countByRole(String role) {
         int n = 0;
         for (int i = 0; i < userCount; i++) {

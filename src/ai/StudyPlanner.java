@@ -28,6 +28,7 @@ public class StudyPlanner {
         this.guard = guard;
     }
 
+    /** Makes a 7-day plan from the open deadlines; Java writes it when the AI is unavailable. */
     public AIResult plan(Student s) throws NoInfoFoundException, AILimitExceededException {
         Assignment[] tasks = courses.getUpcoming(s.getId(), LOOK_AHEAD_DAYS);
         if (tasks.length == 0) {

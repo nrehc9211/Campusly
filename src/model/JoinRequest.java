@@ -24,6 +24,7 @@ public class JoinRequest {
         this.date = date;
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(id, teamId, studentId, message, status, date);
     }
@@ -50,6 +51,7 @@ public class JoinRequest {
 
     public String getDate() { return date; }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson() {
         return new util.JsonBuilder().put("id", id).put("teamId", teamId).put("userId", studentId)
             .put("message", message).put("status", status).put("date", date).toString();

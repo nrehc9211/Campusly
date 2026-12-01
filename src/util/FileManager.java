@@ -29,6 +29,8 @@ public class FileManager {
     public static final String ASSIGNMENTS_FILE = DATA_DIR + "/assignments.txt";
     public static final String SPECTRUM_IMPORT_FILE = DATA_DIR + "/spectrum_import.txt";
     public static final String CAMPUS_INFO_FILE = DATA_DIR + "/campus_info.txt";
+    public static final String CAMPUS_GUIDE_FILE = DATA_DIR + "/campus_guide.txt";
+    public static final String TICKETS_FILE = DATA_DIR + "/tickets.txt";
     public static final String BANNED_WORDS_FILE = DATA_DIR + "/banned_words.txt";
     public static final String AI_LOG_FILE = DATA_DIR + "/ai_log.txt";
     public static final String REPORT_FILE = DATA_DIR + "/report.txt";
@@ -36,9 +38,7 @@ public class FileManager {
     public static final String CALENDAR_FILE = DATA_DIR + "/calendar.txt";
     public static final String CHAT_FILE = DATA_DIR + "/chat_history.txt";
     public static final String UPLOADS_DIR = "uploads";
-    public static final String CONFIG_FILE = "config.txt";
-    public static final String USER_KEYS_FILE = "user_keys.txt";   // API keys typed in by users: never submit or upload
-    public static final String USER_CALENDARS_FILE = "user_calendars.txt";   // secret Google addresses: never submit or upload
+    public static final String CONFIG_FILE = "config.txt";          // holds the API keys: never submit or upload
     public static final String OTP_OUTBOX_FILE = OUTPUT_DIR + "/otp_outbox.txt";
 
     /**
@@ -49,6 +49,16 @@ public class FileManager {
      * copying into a bigger array, the same idea ArrayList uses inside.
      */
     public static String[] readLines(String path) {
+        return read(path, false);
+    }
+
+    /** Like readLines, but keeps comments and empty lines (used to change config.txt without losing them). */
+    public static String[] readAllLines(String path) {
+        return read(path, true);
+    }
+
+    /** Reads the file line by line with Scanner. */
+    private static String[] read(String path, boolean keepAll) {
         File file = new File(path);
         if (!file.exists()) {
             return new String[0];
@@ -58,10 +68,10 @@ public class FileManager {
         try (Scanner in = new Scanner(file, "UTF-8")) {
             while (in.hasNextLine()) {
                 String line = in.nextLine();
-                if (count == 0 && line.startsWith("﻿")) {
+                if (count == 0 && line.startsWith("\ufeff")) {
                     line = line.substring(1);       // remove Notepad's hidden BOM character
                 }
-                if (line.trim().isEmpty() || line.startsWith("#")) {
+                if (!keepAll && (line.trim().isEmpty() || line.startsWith("#"))) {
                     continue;
                 }
                 if (count == lines.length) {
@@ -112,7 +122,7 @@ public class FileManager {
         }
     }
 
-    /** Writes free text (report, generated résumé) to a file. */
+    /** Writes free text (report, generated resume) to a file. */
     public static void writeText(String path, String text) {
         makeParentFolder(path);
         try (PrintWriter out = new PrintWriter(new File(path), "UTF-8")) {
@@ -122,10 +132,12 @@ public class FileManager {
         }
     }
 
+    /** True if the file is there. */
     public static boolean exists(String path) {
         return new File(path).exists();
     }
 
+    /** Creates the folder of a file if it is missing. */
     private static void makeParentFolder(String path) {
         File parent = new File(path).getAbsoluteFile().getParentFile();
         if (parent != null && !parent.exists()) {

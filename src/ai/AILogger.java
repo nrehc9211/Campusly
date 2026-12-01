@@ -13,6 +13,7 @@ import util.TextUtil;
  */
 public class AILogger {
 
+    /** Appends one AI reply that was shown to a user to ai_log.txt. */
     public static void log(String userId, String feature, String reply) {
         FileManager.appendLine(FileManager.AI_LOG_FILE, TextUtil.join(TextUtil.now(), userId, feature, reply));
     }
@@ -31,6 +32,7 @@ public class AILogger {
         return n;
     }
 
+    /** Number of AI replies in the log. */
     public static int countAll() {
         return FileManager.readLines(FileManager.AI_LOG_FILE).length;
     }
