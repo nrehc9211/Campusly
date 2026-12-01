@@ -347,3 +347,7 @@
 
 .spiral-wrap { -webkit-mask-image: linear-gradient(transparent 2%, #000 22%, #000 78%, transparent 98%); mask-image: linear-gradient(transparent 2%, #000 22%, #000 78%, transparent 98%); }
 @media (max-width: 1100px) and (min-width: 761px) { .hub-card { width: 290px; right: 24px; } }
+
+/* phones: nothing may cover Get started and Log in */
+.home-copy .row { position: relative; z-index: 6; }
+@media (max-width: 760px) { .home .hub-card, .home .bb-portals { display: none; } }
