@@ -1,11 +1,11 @@
 // Log in / Create account (Auth v2 content, v3 galaxy look).
-// - Full-screen React Bits Galaxy background; pressing the form panel or its buttons = warp jump.
+// - Full-screen SpaceDrift background: space slowly drifts past, clicks do nothing.
 // - Curtain: the hero covers the screen until the pointer reaches the right half, then it becomes a
 //   card on the left (and stays open). The card is a React Bits FlipCard (front 3D scene, back slogans).
 // - All checks happen in Java: the form only sends what the user typed and shows Java's answer.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import Galaxy from '../components/Galaxy.jsx';
+import SpaceDrift from '../components/SpaceDrift.jsx';
 import FlipCard from '../components/FlipCard.jsx';
 import Icon from '../components/Icon.jsx';
 import HeroScene from './HeroScene.jsx';
@@ -59,6 +59,14 @@ function LoginForm({ api, onLoggedIn, go }) {
   const [busy, setBusy] = useState(false);
   const bad = err ? fieldFor('login', err.message) : null;
   const locked = !!err && /locked/i.test(err.message);
+  const [demoAdmin, setDemoAdmin] = useState(false);   // Java says if this computer may use the demo Admin
+  useEffect(() => { api('auth/me').then(j => setDemoAdmin(!!j.demoAdmin)).catch(() => {}); }, [api]);
+  const enterAdmin = async () => {
+    setBusy(true);
+    try { await api('auth/demoadmin', {}); setErr(null); await onLoggedIn(); }
+    catch (x) { setErr(x); }
+    finally { setBusy(false); }
+  };
   const submit = async e => {
     e.preventDefault(); setBusy(true);
     try { await api('auth/login', { login, password }); setErr(null); await onLoggedIn(); }
@@ -80,6 +88,7 @@ function LoginForm({ api, onLoggedIn, go }) {
       <div className="a-actions">
         <CosmicButton type="submit" block size="lg" disabled={busy || locked}>{busy ? 'Checking…' : t.primary}<Icon name="arrow" size={17} /></CosmicButton>
         <button type="button" className="g-btn ghost block lg" onClick={() => go('#/signup')}>{t.secondary}</button>
+        {demoAdmin && <button type="button" className="g-btn ghost block lg" onClick={enterAdmin} disabled={busy}>{t.demoAdmin}</button>}
         <ErrorBanner err={err} />
       </div>
     </form>
@@ -146,23 +155,26 @@ function SignupForm({ api, onSignedUp, go }) {
 /** Width of the trigger zone at the right edge: 10 % of the screen, between 90 and 160 px. */
 const edgeZone = () => Math.max(90, Math.min(160, Math.round(window.innerWidth * 0.1)));
 
-/** Measures an element so the FlipCard (which needs pixel sizes) can fill it. */
-function useSize(ref) {
-  const [s, setS] = useState({ w: 620, h: 800 });
+/** Size of the window (the card size is worked out from it). */
+function useWindowSize() {
+  const read = () => ({ vw: window.innerWidth, vh: window.innerHeight });
+  const [s, setS] = useState(read);
   useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setS({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }));
-    ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, [ref]);
+    const on = () => setS(read());
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
   return s;
 }
+
+/** One slow-out curve for everything that moves when the curtain opens. */
+const EASE = [0.22, 1, 0.36, 1];
 
 export default function Auth({ mode = 'login', api, onLoggedIn, onSignedUp, go }) {
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(!!reduce);
-  const [warp, setWarp] = useState(0);
-  const heroRef = useRef(null);
-  const size = useSize(heroRef);
+  const [settled, setSettled] = useState(!!reduce);   // true when the card has finished shrinking
+  const { vw, vh } = useWindowSize();
 
   // open the curtain: pointer reaches the thin zone at the RIGHT EDGE (not half the screen, so the
   // user does not open it by accident and can watch the card shrink), any key, or a tap in that zone
@@ -176,21 +188,24 @@ export default function Auth({ mode = 'login', api, onLoggedIn, onSignedUp, go }
     return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', move); window.removeEventListener('keydown', key); };
   }, [open]);
 
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
-  const cardW = Math.min(620, Math.round(vw * 0.44));
+  const phone = vw <= 860;
+  const cardW = phone ? vw - 40 : Math.min(620, Math.round(vw * 0.44));
+  const cardH = phone ? Math.round(vh * 0.4) - 60 : vh - 152, gap = phone ? 20 : 40;
+  // the 3D picture keeps its size and is only scaled, so nothing is redrawn at a new size while it moves
+  const sceneScale = open && !phone ? Math.min(1, cardW / (vh * 1.12), cardH / (vh * 1.08)) : 1;
   const heroTarget = open
-    ? { left: 40, top: 40, width: cardW, height: 'calc(100vh - 152px)', borderRadius: 28 }
-    : { left: 0, top: 0, width: vw, height: '100vh', borderRadius: 0 };
+    ? { left: gap, top: gap, width: cardW, height: cardH, borderRadius: 28 }
+    : { left: 0, top: 0, width: vw, height: vh, borderRadius: 0 };
 
   return (
     <div className={'auth' + (open ? ' is-open' : '')}>
       <div className="auth-bg" aria-hidden="true">
-        <Galaxy transparent={false} backgroundColor="#05060f" clickWarp={false} warpSignal={warp} density={1.1} glowIntensity={0.35}
-          starSpeed={0.45} hueShift={240} saturation={0.45} twinkleIntensity={0.4} mouseRepulsion repulsionStrength={1.6} />
+        <SpaceDrift />
       </div>
 
-      <main className="auth-form-side" onPointerDown={() => setWarp(w => w + 1)}>
-        <motion.div className="auth-panel glass" initial={false} animate={{ opacity: open ? 1 : 0, x: open ? 0 : 40 }} transition={{ duration: 0.5, delay: open ? 0.25 : 0 }}>
+      <main className="auth-form-side">
+        <motion.div className="auth-panel glass" initial={false} animate={open ? { opacity: 1, x: 0, scale: 1 } : { opacity: 0, x: 140, scale: 0.94 }}
+          transition={reduce ? { duration: 0 } : { opacity: { duration: 0.45, delay: 0.4 }, default: { type: 'spring', stiffness: 120, damping: 17, delay: 0.4 } }}>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={mode} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
               {mode === 'signup'
@@ -201,16 +216,16 @@ export default function Auth({ mode = 'login', api, onLoggedIn, onSignedUp, go }
         </motion.div>
       </main>
 
-      <motion.div ref={heroRef} className="auth-hero" initial={false} animate={heroTarget}
-        transition={reduce ? { duration: 0 } : { duration: 0.75, ease: [0.65, 0, 0.35, 1] }}>
-        <FlipCard width={size.w} height={size.h} radius={open ? 28 : 0} axis="y" flipOnClick={open} draggable={open} tilt={open} tiltMax={12}
-          glare={open} glareOpacity={0.22} hoverScale={open ? 1.03 : 1} background="#24243E" color="#FFFFFF" shadow={open}
+      <motion.div className="auth-hero" style={{ '--scene-scale': sceneScale, '--scene-w': phone ? cardW + 'px' : '100vw', '--scene-h': phone ? cardH + 'px' : '130vh' }} onAnimationComplete={() => { if (open) setSettled(true); }} initial={false} animate={heroTarget}
+        transition={reduce ? { duration: 0 } : { duration: settled ? 0.2 : 1.05, ease: EASE }}>
+        <FlipCard width={cardW} height={cardH} radius={28} axis="y" flipOnClick={settled} draggable={settled} tilt={settled} tiltMax={12}
+          glare={settled} glareOpacity={0.22} hoverScale={settled ? 1.03 : 1} background="#24243E" color="#FFFFFF" shadow={open}
           shadowColor="#000000" shadowOpacity={0.5} ariaLabel="Campusly card – flip to read our slogan"
           front={
             <div className="hero-front">
               <HeroScene />
               <div className="wordmark">campusly</div>
-              {!open && <div className="hero-hint mono">MOVE TO THE EDGE TO BEGIN →</div>}
+              <div className="hero-hint mono" aria-hidden={open}>MOVE TO THE EDGE TO BEGIN →</div>
             </div>}
           back={
             <div className="hero-back">
@@ -222,7 +237,7 @@ export default function Auth({ mode = 'login', api, onLoggedIn, onSignedUp, go }
         />
       </motion.div>
 
-      {!open && <div className="edge-zone" style={{ width: edgeZone() }} aria-hidden="true" />}
+      <div className="edge-zone" style={{ width: edgeZone() }} aria-hidden="true" />
       <button type="button" className="back-pill" onClick={() => go('#/welcome')}><Icon name="back" size={16} />{AUTH.back}</button>
     </div>
   );

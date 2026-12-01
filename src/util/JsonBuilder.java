@@ -10,6 +10,7 @@ public class JsonBuilder {
     private final StringBuilder sb = new StringBuilder("{");
     private boolean first = true;
 
+    /** Writes the comma and the name of the next value. */
     private void key(String k) {
         if (!first) {
             sb.append(',');
@@ -18,24 +19,28 @@ public class JsonBuilder {
         sb.append(JsonUtil.quote(k)).append(':');
     }
 
+    /** Adds one value. */
     public JsonBuilder put(String k, String v) {
         key(k);
         sb.append(v == null ? "null" : JsonUtil.quote(v));
         return this;
     }
 
+    /** Adds one value. */
     public JsonBuilder put(String k, int v) {
         key(k);
         sb.append(v);
         return this;
     }
 
+    /** Adds one value. */
     public JsonBuilder put(String k, double v) {
         key(k);
         sb.append(v);
         return this;
     }
 
+    /** Adds one value. */
     public JsonBuilder put(String k, boolean v) {
         key(k);
         sb.append(v);

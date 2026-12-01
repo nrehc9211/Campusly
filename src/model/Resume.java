@@ -4,7 +4,7 @@ import util.JsonBuilder;
 import util.TextUtil;
 
 /**
- * A student's Harvard-style résumé: the contact header plus its blocks (ResumeEntry[] + counter).
+ * A student's Harvard-style resume: the contact header plus its blocks (ResumeEntry[] + counter).
  * The blocks are Education / Experience / Project / Skill objects in one array (polymorphism).
  * resumes.txt: studentId|fullName|email|phone|location|linkedin|website|updatedAt
  * The blocks are saved in resume_entries.txt (see ResumeEntry).
@@ -32,7 +32,7 @@ public class Resume {
         this.updatedAt = updatedAt;
     }
 
-    /** Returns false when the résumé is already full. */
+    /** Returns false when the resume is already full. */
     public boolean addEntry(ResumeEntry e) {
         if (entryCount == MAX_ENTRIES) {
             return false;
@@ -54,7 +54,7 @@ public class Resume {
     }
 
     /**
-     * The Résumé check, ported from the harvard-resume project:
+     * The Resume check, ported from the harvard-resume project:
      * returns lines "error|where|message" or "warning|where|message".
      * Errors = something is clearly missing or wrong; warnings = suggestions.
      */
@@ -62,18 +62,18 @@ public class Resume {
         String[] out = new String[100];
         int n = 0;
         if (TextUtil.isBlank(fullName)) {
-            n = ResumeEntry.add(out, n, "error", "Contact · Full name", "Enter your full name.");
+            n = ResumeEntry.add(out, n, "error", "Contact \u00b7 Full name", "Enter your full name.");
         }
         if (TextUtil.isBlank(email)) {
-            n = ResumeEntry.add(out, n, "error", "Contact · Email", "Enter an email address.");
+            n = ResumeEntry.add(out, n, "error", "Contact \u00b7 Email", "Enter an email address.");
         } else if (!TextUtil.isValidEmail(email)) {
-            n = ResumeEntry.add(out, n, "error", "Contact · Email", "This email doesn’t look right, e.g. name@example.com.");
+            n = ResumeEntry.add(out, n, "error", "Contact \u00b7 Email", "This email doesn\u2019t look right, e.g. name@example.com.");
         }
         if (!TextUtil.isBlank(phone) && !phoneLooksOk(phone)) {
-            n = ResumeEntry.add(out, n, "warning", "Contact · Phone", "Use only digits, spaces, +, - and brackets.");
+            n = ResumeEntry.add(out, n, "warning", "Contact \u00b7 Phone", "Use only digits, spaces, +, - and brackets.");
         }
         if (!TextUtil.isBlank(linkedin) && !linkedin.toLowerCase().contains("linkedin.com")) {
-            n = ResumeEntry.add(out, n, "warning", "Contact · LinkedIn", "This link doesn’t go to linkedin.com.");
+            n = ResumeEntry.add(out, n, "warning", "Contact \u00b7 LinkedIn", "This link doesn\u2019t go to linkedin.com.");
         }
         if (countKind("EDU") == 0) {
             n = ResumeEntry.add(out, n, "error", "Education", "Add at least one education entry.");
@@ -95,10 +95,10 @@ public class Resume {
             }
         }
         if (withStop > 0 && withStop < bullets) {
-            n = ResumeEntry.add(out, n, "warning", "All bullets", "Some bullets end with a full stop and some don’t. Pick one style for all of them.");
+            n = ResumeEntry.add(out, n, "warning", "All bullets", "Some bullets end with a full stop and some don\u2019t. Pick one style for all of them.");
         }
         if (estimateLines() > 58) {
-            n = ResumeEntry.add(out, n, "warning", "Whole résumé", "This is longer than one A4 page (about " + estimateLines()
+            n = ResumeEntry.add(out, n, "warning", "Whole r\u00e9sum\u00e9", "This is longer than one A4 page (about " + estimateLines()
                 + " lines). Harvard style fits on one page: shorten or remove the weakest bullets.");
         }
         String[] result = new String[n];
@@ -108,6 +108,7 @@ public class Resume {
         return result;
     }
 
+    /** True if the phone number has only digits and usual signs. */
     private static boolean phoneLooksOk(String p) {
         for (int i = 0; i < p.length(); i++) {
             char c = p.charAt(i);
@@ -138,7 +139,7 @@ public class Resume {
         return lines;
     }
 
-    /** The whole résumé as plain text in Harvard order (saved to output/ and used for the AI). */
+    /** The whole resume as plain text in Harvard order (saved to output/ and used for the AI). */
     public String toPlainText() {
         String t = fullName.toUpperCase() + "\n" + joinContact() + "\n";
         for (int s = 0; s < SECTION_ORDER.length; s++) {
@@ -156,6 +157,7 @@ public class Resume {
         return t;
     }
 
+    /** The contact line under the name. */
     private String joinContact() {
         String[] parts = { location, email, phone, linkedin, website };
         String t = "";
@@ -167,10 +169,12 @@ public class Resume {
         return t;
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(studentId, fullName, email, phone, location, linkedin, website, updatedAt);
     }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson() {
         String[] items = new String[entryCount];
         for (int i = 0; i < entryCount; i++) {

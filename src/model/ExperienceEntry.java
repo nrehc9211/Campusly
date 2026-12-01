@@ -14,7 +14,7 @@ public class ExperienceEntry extends ResumeEntry {
     public String getSectionTitle() { return "EXPERIENCE"; }
 
     @Override
-    public String getWhere() { return "Experience · " + (a.isEmpty() ? "entry" : a); }
+    public String getWhere() { return "Experience \u00b7 " + (a.isEmpty() ? "entry" : a); }
 
     @Override
     public int checkProblems(String[] out, int n) {

@@ -6,11 +6,11 @@ import util.TextUtil;
 
 /**
  * Abstract parent of everything shown in the Calendar (inheritance hierarchy #3).
- *   PersonalActivity – added by the student, can repeat weekly, PUBLIC or BUSY.
- *   TeamActivity     – added automatically when a team is confirmed.
- *   DeadlineEntry    – made on the fly from Spectrum assignments, never saved.
- *   GoogleActivity   – copied from the student's Google Calendar.
- *   ClassEntry       – made on the fly from the weekly class timetable (classes.txt), never saved.
+ *   PersonalActivity - added by the student, can repeat weekly, PUBLIC or BUSY.
+ *   TeamActivity     - added automatically when a team is confirmed.
+ *   DeadlineEntry    - made on the fly from Spectrum assignments, never saved.
+ *   GoogleActivity   - imported from the student's Google Calendar (.ics).
+ *   ClassEntry       - made on the fly from the weekly class timetable (classes.txt), never saved.
  * The subclasses override getType(), canEdit(), isSaved(), getTitleFor() and copyForDate().
  *
  * calendar.txt: id|ownerId|PERSONAL/TEAM/GOOGLE|title|date|start|end|PUBLIC/BUSY|teamId|NONE/WEEKLY|repeatUntil
@@ -26,7 +26,7 @@ public abstract class CalendarEntry {
     protected String teamId;
     protected String repeat;        // NONE or WEEKLY
     protected String repeatUntil;   // YYYY-MM-DD or ""
-    protected String overlapNote = "";   // set on the copies of one shown week, e.g. "Lab 13:00–15:00"; never saved
+    protected String overlapNote = "";   // set on the copies of one shown week, e.g. "Lab 13:00-15:00"; never saved
 
     public CalendarEntry(String id, String ownerId, String title, String date, String start, String end,
                          String visibility, String teamId, String repeat, String repeatUntil) {
@@ -90,10 +90,12 @@ public abstract class CalendarEntry {
         return start.equals("00:00") && end.equals("23:59");
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(id, ownerId, getType(), title, date, start, end, visibility, teamId, repeat, repeatUntil);
     }
 
+    /** What this viewer may see (a busy entry of someone else has no title). */
     public String toJsonFor(User viewer) {
         return new JsonBuilder().put("id", id).put("type", getType()).put("title", getTitleFor(viewer.getId()))
             .put("date", date).put("start", start).put("end", end).put("visibility", visibility)
@@ -116,6 +118,7 @@ public abstract class CalendarEntry {
     public String getRepeat() { return repeat; }
     public String getRepeatUntil() { return repeatUntil; }
 
+    /** Replaces the changeable fields after they were checked. */
     public void update(String title, String date, String start, String end, String visibility,
                        String repeat, String repeatUntil) {
         this.title = title;

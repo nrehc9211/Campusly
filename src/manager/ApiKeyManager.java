@@ -3,11 +3,11 @@ package manager;
 import exception.ArrayFullException;
 import exception.InvalidInputException;
 import util.FileManager;
-import util.TextUtil;
 
 /**
  * The ILMU API key each user entered on the website (parallel arrays + counter).
- * user_keys.txt (project folder, git-ignored, never submit it): userId|key
+ * Every key is kept in config.txt and read from there (one line per user: USER_KEY_U0001=sk-...),
+ * next to the shared API_KEY. config.txt is git-ignored and must never be submitted.
  * A key is used only by Java. The page only ever sees its last 4 characters.
  */
 public class ApiKeyManager {
@@ -17,27 +17,41 @@ public class ApiKeyManager {
     private String[] keys = new String[MAX_KEYS];
     private int keyCount = 0;
 
+    private static final String PREFIX = "USER_KEY_";
+
+    /** Reads the USER_KEY_ lines of config.txt. */
     public void load() {
         keyCount = 0;
-        String[] lines = FileManager.readLines(FileManager.USER_KEYS_FILE);
+        String[] lines = FileManager.readLines(FileManager.CONFIG_FILE);
         for (int i = 0; i < lines.length && keyCount < MAX_KEYS; i++) {
-            String[] f = TextUtil.fields(lines[i]);
-            if (f.length == 2) {
-                userIds[keyCount] = f[0];
-                keys[keyCount] = f[1];
+            int eq = lines[i].indexOf('=');
+            if (lines[i].startsWith(PREFIX) && eq > PREFIX.length() && eq < lines[i].length() - 1) {
+                userIds[keyCount] = lines[i].substring(PREFIX.length(), eq).trim();
+                keys[keyCount] = lines[i].substring(eq + 1).trim();
                 keyCount++;
             }
         }
     }
 
+    /** Writes config.txt again: every other line stays as it is, the key lines come last. */
     private void save() {
-        String[] lines = new String[keyCount];
-        for (int i = 0; i < keyCount; i++) {
-            lines[i] = TextUtil.join(userIds[i], keys[i]);
+        String[] old = FileManager.readAllLines(FileManager.CONFIG_FILE);
+        String[] lines = new String[old.length + keyCount];
+        int n = 0;
+        for (int i = 0; i < old.length; i++) {
+            if (!old[i].startsWith(PREFIX)) {
+                lines[n] = old[i];
+                n++;
+            }
         }
-        FileManager.writeLines(FileManager.USER_KEYS_FILE, lines, keyCount);
+        for (int i = 0; i < keyCount; i++) {
+            lines[n] = PREFIX + userIds[i] + "=" + keys[i];
+            n++;
+        }
+        FileManager.writeLines(FileManager.CONFIG_FILE, lines, n);
     }
 
+    /** Position in the array found with a loop, or -1. */
     private int indexOf(String userId) {
         for (int i = 0; i < keyCount; i++) {
             if (userIds[i].equals(userId)) {

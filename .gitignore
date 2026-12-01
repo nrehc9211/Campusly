@@ -5,3 +5,6 @@ out/
 output/
 .graphify-syllabus/
 web/react-src/node_modules/
+/build/
+/dist/
+nbproject/private/

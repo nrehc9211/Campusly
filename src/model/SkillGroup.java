@@ -14,7 +14,7 @@ public class SkillGroup extends ResumeEntry {
     public String getSectionTitle() { return "SKILLS"; }
 
     @Override
-    public String getWhere() { return "Skills · " + (a.isEmpty() ? "group" : a); }
+    public String getWhere() { return "Skills \u00b7 " + (a.isEmpty() ? "group" : a); }
 
     @Override
     public int checkProblems(String[] out, int n) {

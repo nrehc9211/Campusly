@@ -23,6 +23,7 @@ public class EventManager {
     private int eventCount = 0;
     private int nextNumber = 1;
 
+    /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
     public void load() {
         eventCount = 0;
         nextNumber = 1;
@@ -50,6 +51,7 @@ public class EventManager {
         }
     }
 
+    /** Writes every stored object back to its txt file. */
     public void save() {
         String[] lines = new String[eventCount];
         for (int i = 0; i < eventCount; i++) {
@@ -58,6 +60,7 @@ public class EventManager {
         FileManager.writeLines(FileManager.EVENTS_FILE, lines, eventCount);
     }
 
+    /** Position in the array found with a loop, or -1. */
     private int indexOf(String id) {
         for (int i = 0; i < eventCount; i++) {
             if (events[i].getId().equalsIgnoreCase(id.trim())) {
@@ -67,6 +70,7 @@ public class EventManager {
         return -1;
     }
 
+    /** The competition with this ID, or NotFoundException. */
     public Event findById(String id) throws NotFoundException {
         int idx = TextUtil.isBlank(id) ? -1 : indexOf(id);
         if (idx == -1) {
@@ -125,6 +129,7 @@ public class EventManager {
         return filter(true);
     }
 
+    /** All competitions, or only the upcoming ones, sorted by date. */
     private Event[] filter(boolean includePast) {
         int n = 0;
         for (int i = 0; i < eventCount; i++) {
@@ -156,18 +161,21 @@ public class EventManager {
 
     // ---------- Admin ----------
 
+    /** Business rule: only the Admin may do this. */
     private void requireAdmin(User u) throws UnauthorizedException {
         if (!(u instanceof Admin)) {
             throw new UnauthorizedException("Only the Admin can manage competitions.");
         }
     }
 
+    /** The Admin confirms that a competition is real. */
     public void verify(User admin, String id) throws UnauthorizedException, NotFoundException {
         requireAdmin(admin);
         findById(id).verify();
         save();
     }
 
+    /** The Admin corrects a competition. */
     public void edit(User admin, String id, String name, String date, String organiser, String details, String link)
             throws UnauthorizedException, NotFoundException, InvalidInputException {
         requireAdmin(admin);
@@ -178,6 +186,7 @@ public class EventManager {
         save();
     }
 
+    /** The Admin deletes a competition. */
     public void delete(User admin, String id) throws UnauthorizedException, NotFoundException {
         requireAdmin(admin);
         int idx = indexOf(findById(id).getId());
@@ -189,6 +198,7 @@ public class EventManager {
         save();
     }
 
+    /** Competitions waiting for the Admin. */
     public int countUnverified() {
         int n = 0;
         for (int i = 0; i < eventCount; i++) {

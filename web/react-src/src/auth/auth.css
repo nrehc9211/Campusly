@@ -37,16 +37,21 @@
 
 /* hero / curtain card */
 .auth-hero { position: absolute; z-index: 3; overflow: visible; }
-.auth-hero .flip-card { display: block; }
+/* the card follows the moving frame by CSS alone */
+.auth-hero { will-change: left, top, width, height; }
+.auth-hero .flip-card { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.auth-hero .flip-card__rotor, .auth-hero .flip-card__face { border-radius: inherit; }
+.auth-hero .flip-card__shadow { animation: shadowin 0.9s ease-out; }
+@keyframes shadowin { from { opacity: 0; } }
 .hero-front, .hero-back { position: absolute; inset: 0; }
 .hero-front { background: radial-gradient(120% 90% at 30% 20%, #3b2f9e 0%, #1c1650 45%, #0b0a24 100%); }
-.hero-scene { position: absolute; inset: 0; }
+.hero-scene { position: absolute; left: 50%; top: 50%; width: var(--scene-w, 100vw); height: var(--scene-h, 100vh); transform: translate(-50%, -50%) scale(var(--scene-scale, 1)); transition: transform 1.05s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
 .hero-scene canvas { width: 100%; height: 100%; display: block; }
 .wordmark { position: absolute; left: 32px; top: 28px; font: 800 32px/1 Inter, sans-serif; letter-spacing: -0.04em; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.25); }
 /* the thin trigger zone at the right edge: a soft glowing strip so people see where to go */
 .edge-zone { position: absolute; z-index: 4; top: 0; right: 0; bottom: 0; pointer-events: none;
   background: linear-gradient(90deg, transparent, rgba(132, 134, 255, 0.22)); border-right: 2px solid rgba(165, 166, 255, 0.55);
-  animation: edgeglow 2.2s ease-in-out infinite; }
+  transition: filter 0.4s; animation: edgeglow 2.2s ease-in-out infinite; }
 @keyframes edgeglow { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 .hero-hint { position: absolute; right: 180px; top: 50%; transform: translateY(-50%); color: rgba(255, 255, 255, 0.7); font-size: 12px; animation: nudge 1.6s ease-in-out infinite; }
 @keyframes nudge { 0%, 100% { transform: translate(0, -50%); } 50% { transform: translate(8px, -50%); } }
@@ -65,8 +70,13 @@
 .back-pill:hover { transform: translateY(-2px); background: #fff; }
 
 @media (max-width: 860px) {
-  .auth-form-side { left: 0; top: 40vh; padding: 20px; align-items: start; }
-  .auth.is-open .auth-hero { width: calc(100vw - 40px) !important; height: calc(40vh - 60px) !important; left: 20px !important; top: 20px !important; }
+  .auth-form-side { left: 0; top: 40vh; padding: 20px 20px 96px; align-items: start; }
   .back-pill { left: 20px; bottom: 20px; }
   .hero-hint { display: none; }
 }
+
+/* opening the curtain: the hint and the glowing edge fade away instead of vanishing */
+.hero-hint { white-space: nowrap; transition: opacity 0.25s; }
+.auth.is-open .hero-hint { opacity: 0; }
+.auth.is-open .edge-zone { filter: opacity(0); }
+@media (prefers-reduced-motion: reduce) { .hero-scene { transition: none; } }
