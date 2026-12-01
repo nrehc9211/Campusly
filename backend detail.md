@@ -88,6 +88,7 @@
 ## B. UI → backend 变更记录（每次改 UI/UX 都要加一条）
 | 日期 | UI 改了什么 | backend 要改吗 | 状态 |
 |---|---|---|---|
+| 2026-12-01 | Contact 表单真的会送出，Admin 在 Tickets 页看到；Welcome 的占位字和不实说明改掉；分开 FOP Hackathon 和 UMHackathon | **有改 Java**：`ContactMessage`、`ContactManager`（`messages.txt`：id\|date\|name\|email\|topic\|message\|NEW/DONE），API `home/contact`（不用登入）、`admin/messages`、`donemessage`、`deletemessage`；锁定存进 `locks.txt`（userId\|次数）；`GuideEntry.isOtherHackathon`；改正 13 题答案；示范比赛改名，加官方的 FOP 截止日 | 完成 |
 | 2026-12-01 | 登入后的星系和 Welcome 一样会转；所有背景不再跟着鼠标动；黑洞后换页缩短 | 没有改 Java | 完成 |
 | 2026-12-01 | 主页和登入后的星系恢复，但不再旋转（只轻轻漂浮），圆环拿掉；登录页保留 SpaceDrift；Welcome 右上角的 Log in / Get started 删掉；黑洞动画重写（不经过 React 重画，黑屏时才换页）；正式版登录页也有 Log in as Admin (demo) | **有改 Java**：`DEMO_ADMIN` 预设改成 1，还是只有本机能用 | 完成 |
 | 2026-12-01 | 新背景 SpaceDrift：登录页和登入后每页都是慢慢漂移的太空，不旋转、点击不加速；拿掉主页的螺旋、圆环和连线；日历只留 Import Google (.ics) | **有改 Java**：所有 API key 都放 `config.txt`（`USER_KEY_<userId>=`），不再有 `user_keys.txt`；`GoogleCalendarService` 只读 .ics 文字，没有网络连接，删掉 `CalendarSyncException`、`user_calendars.txt`、API `google` / `googleconnect` / `googlesync`，新 API `googleremove`；Java 源码全部改成 ASCII（中文写成 \\u）；补注释；加 NetBeans 项目；SDG 4；清掉 3 个真人账号 | 完成 |

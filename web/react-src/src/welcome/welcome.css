@@ -351,3 +351,5 @@
 /* phones: nothing may cover Get started and Log in */
 .home-copy .row { position: relative; z-index: 6; }
 @media (max-width: 760px) { .home .hub-card, .home .bb-portals { display: none; } }
+
+.contact-err { color: #ff9aa5; font-weight: 600; }
