@@ -236,6 +236,15 @@ public class BackendTest {
         check("answer names its source", ai.CampusAssistant.quotedNumbers("From [Q196]", sent).equals("196") && ai.CampusAssistant.quotedNumbers("From [Q19] [Q999]", sent).isEmpty());
         check("AI second thoughts removed", ai.CampusAssistant.withoutLead("hmm, it comes from [Q196]:\n\n20 items", sent).equals("20 items"));
         check("normal list kept", ai.CampusAssistant.withoutLead("You can do this:\n- read", sent).startsWith("You can"));
+        model.FaqEntry[] lib = hub.faq.search("How many books can I borrow?", 6);
+        model.FaqEntry books = null;
+        for (int i = 0; i < lib.length; i++) {
+            books = lib[i].getSource().equals("Q196") ? lib[i] : books;
+        }
+        String said = "As an undergraduate student, you can borrow up to **20 items for 30 days** from the UM Library. If you're a final year undergraduate, it's 25 items; Master's and PhD students can borrow 30 items. Note that some collections like Academic Reserve have shorter loans (1 item for 7 days).";
+        check("Java finds the source of an answer", books != null && ai.CampusAssistant.matches(said, books));
+        check("a changed number is not a match", books != null && !ai.CampusAssistant.matches(said.replace("20 items", "40 items"), books));
+        check("a greeting is not a match", books != null && !ai.CampusAssistant.matches("Hi! I'm Campusly, your Universiti Malaya assistant. How can I help you today?", books));
         expect("UM fact that is not saved", NoInfoFoundException.class, () -> hub.assistant.ask(ali, "what time does the cafeteria in block Z close"));
         check("hackathon = FOP: team size", hub.faq.search("hackathon team size", 1)[0].getSource().equals("Q294"));
         check("hackathon = FOP: prize", hub.faq.search("what is the hackathon prize", 1)[0].getSource().equals("Campus FAQ"));
