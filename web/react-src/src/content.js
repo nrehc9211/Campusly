@@ -57,15 +57,15 @@ export const PRODUCTS = [
     tile: 'Make your next move', short: 'Turn your experience into a résumé.',
     title: 'Make your next move.',
     desc: 'Fill in your dream role, skills, education and projects. Campus AI turns them into a clean résumé you can save and edit.',
-    feats: ['Simple or Professional template', 'Action verbs, short and clear', 'No achievements are invented']
+    feats: ['One clean template, saved as a Word file', 'Action verbs, short and clear', 'No achievements are invented']
   },
   {
     key: 'assistant', num: '06', name: 'Campus assistant', portal: 'The Oracle', icon: 'chat',
     color: '#C084FC', glow: '#9333EA', stars: ['#C084FC', '#E9D5FF', '#FFFFFF'],
     tile: 'Ask Campus AI', short: 'Answers about Campusly and UM.',
     title: 'Ask anything about campus.',
-    desc: 'Questions about Campusly and about UM – competitions, your teams, items, deadlines and campus services. Answers come from our own campus data.',
-    feats: ['Knows your teams, posts and deadlines', 'UM info from official pages', 'Says “I don’t know” instead of guessing']
+    desc: 'Questions about Campusly and about UM – competitions, your teams, items, deadlines and campus services. Answers come from our own data first, and general AI answers are marked.',
+    feats: ['Knows your teams, posts and deadlines', '310 questions about UM and the hackathon', 'Unknown UM facts become a question ticket']
   }
 ];
 
@@ -97,9 +97,9 @@ export const CONTACT = {
   title: 'Get in touch',
   sub: 'Questions, ideas, or found a bug? Send us a message – we read every one.',
   items: [
-    ['mail', 'Email', '[team email]'],
+    ['mail', 'Message', 'Use the form, the Admin reads it'],
     ['pin', 'Find us', 'FCSIT, Universiti Malaya, Kuala Lumpur'],
-    ['users', 'Team', '[Group number] · Track 2 – Campus Life'],
+    ['users', 'Team', 'WIX1002 FOP Hackathon · Track 2 · SDG 4'],
     ['bug', 'Report a problem', 'Use the form – pick “Bug”']
   ],
   topics: ['Question', 'Idea', 'Bug', 'Partnership']
