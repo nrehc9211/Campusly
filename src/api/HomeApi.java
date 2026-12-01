@@ -26,6 +26,10 @@ public class HomeApi extends ApiHandler {
     public String handle(String action, ApiRequest r) throws CampuslyException {
         switch (action) {
             case "dashboard": return dashboard(needStudent(r));
+            case "contact": {        // Contact form of the Welcome page, no login needed
+                hub.guard.checkBanned("Message", r.get("message"));
+                return okJson().put("id", hub.contact.send(r.get("name"), r.get("email"), r.get("topic"), r.get("message")).getId()).toString();
+            }
             case "ask": return ask(needUser(r), r.get("q"));
             case "history": {
                 ChatMessage[] list = hub.chat.getFor(needUser(r).getId(), 60);

@@ -359,7 +359,7 @@ function unmountReact() {
 }
 const goHash = h => { location.hash = h; };
 function pageWelcome(section) {
-  reactPage('welcome', { section: section || '', go: goHash, toast });
+  reactPage('welcome', { section: section || '', go: goHash, toast, api });
 }
 async function afterLogin() { await loadMe(); location.hash = ME.role === 'ADMIN' ? '#/admin/overview' : '#/dashboard'; }
 async function afterSignup() { await loadMe(); toast('Account created!'); location.hash = '#/profile'; }
@@ -1452,13 +1452,16 @@ async function adminFaq() {
   $$('[data-del]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete this entry?', 'The assistant will no longer use it.', 'Delete', true)) { try { await api('admin/deletefaq', { number: b.dataset.del }); route(); } catch (e) { showError(e, $('#err')); } } });
 }
 async function adminTickets() {
-  const j = await api('admin/tickets');
+  const [j, mail] = await Promise.all([api('admin/tickets'), api('admin/messages')]);
   const open = j.tickets.filter(t => t.status === 'OPEN'), done = j.tickets.filter(t => t.status !== 'OPEN');
   const card = t => `<div class="card"><div class="row between"><b>${esc(t.question)}</b>${badge(t.status)}</div><p class="small muted">${t.id} · ${esc(t.from)} · ${fmtDate(t.created)}</p>${t.answer ? `<p class="ticket-answer">${esc(t.answer)}</p>` : ''}
     <div class="row"><button class="btn small primary" data-ans="${t.id}">${t.answer ? 'Change answer' : 'Answer'}</button><button class="btn small danger" data-del="${t.id}">Delete</button></div></div>`;
-  main().innerHTML = `${head('Admin', 'Question tickets', 'Questions the campus assistant could not answer.')}<div id="err"></div>
+  main().innerHTML = `${head('Admin', 'Question tickets', 'Questions the campus assistant could not answer, and messages from the Contact form.')}<div id="err"></div>
     <h2>Open · ${open.length}</h2><div class="stack" style="margin:12px 0 28px">${open.map(card).join('') || '<p class="muted">No open tickets.</p>'}</div>
-    <h2>Answered · ${done.length}</h2><div class="stack" style="margin-top:12px">${done.map(card).join('') || '<p class="muted">No answered tickets.</p>'}</div>`;
+    <h2>Answered · ${done.length}</h2><div class="stack" style="margin-top:12px">${done.map(card).join('') || '<p class="muted">No answered tickets.</p>'}</div>
+    <h2 style="margin-top:28px">Contact messages · ${mail.messages.length}</h2><div class="stack" style="margin-top:12px">${mail.messages.map(x => `<div class="card"><div class="row between"><b>${esc(x.topic)} · ${esc(x.name)}</b>${badge(x.status)}</div><p class="small muted">${x.id} · ${esc(x.email)} · ${fmtDate(x.date)}</p><p class="ticket-answer">${esc(x.message)}</p><div class="row">${x.status === 'NEW' ? `<button class="btn small primary" data-done="${x.id}">Mark as done</button>` : ''}<button class="btn small danger" data-mdel="${x.id}">Delete</button></div></div>`).join('') || '<p class="muted">No messages.</p>'}</div>`;
+  $$('[data-done]').forEach(b => b.onclick = async () => { try { await api('admin/donemessage', { id: b.dataset.done }); route(); } catch (e) { showError(e, $('#err')); } });
+  $$('[data-mdel]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete this message?', 'It cannot be restored.', 'Delete', true)) { try { await api('admin/deletemessage', { id: b.dataset.mdel }); route(); } catch (e) { showError(e, $('#err')); } } });
   $$('[data-ans]').forEach(b => b.onclick = () => { const t = j.tickets.find(x => x.id === b.dataset.ans); modal(`<h2>Answer ${t.id}</h2><p>${esc(t.question)}</p><form id="af"><div class="field"><label for="af-a">Answer</label><textarea id="af-a" name="answer" maxlength="1000">${esc(t.answer)}</textarea></div>
     <div class="field"><label for="af-k">Add to Campus FAQ? Keywords, comma separated (optional)</label><input id="af-k" name="keywords" placeholder="Leave empty to answer only this student"></div><div id="merr"></div><div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Send answer</button></div></form>`, (m, close) => {
     $('#af', m).onsubmit = async e => { e.preventDefault(); try { await api('admin/answerticket', { id: t.id, ...formObj(e.target) }); close(); toast('Answer sent.'); route(); } catch (err) { showError(err, $('#merr', m)); } };

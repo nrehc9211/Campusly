@@ -13,6 +13,7 @@ import manager.ApiKeyManager;
 import manager.AvailabilityCalculator;
 import manager.CalendarManager;
 import manager.ChatHistoryManager;
+import manager.ContactManager;
 import manager.CourseManager;
 import manager.EventManager;
 import manager.FaqManager;
@@ -49,6 +50,7 @@ public class ServiceHub {
     public final ResumeManager resumes;
     public final FaqManager faq;
     public final TicketManager tickets;
+    public final ContactManager contact;
     public final EventManager events;
     public final CalendarManager calendar;
     public final GoogleCalendarService google;
@@ -82,6 +84,8 @@ public class ServiceHub {
         faq.load();
         tickets = new TicketManager();
         tickets.load();
+        contact = new ContactManager();
+        contact.load();
         events = new EventManager();
         events.load();
         calendar = new CalendarManager(courses);
