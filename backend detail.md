@@ -88,6 +88,7 @@
 ## B. UI → backend 变更记录（每次改 UI/UX 都要加一条）
 | 日期 | UI 改了什么 | backend 要改吗 | 状态 |
 |---|---|---|---|
+| 2026-12-01 | 修 Host a team 闪退：资料没填完时弹窗留在 Teammate finder，列出缺哪几项；填完保存后自动打开 Host 页 | 没有改 Java（完整与否还是 `isProfileComplete()` 决定） | 完成 |
 | 2026-12-01 | 登录页转场变顺：卡片缩小时 3D 画布不再每帧改尺寸，只缩放；登录窗口从右边弹进来；提示字和发光边淡出 | 没有改 Java | 完成 |
 | 2026-12-01 | 出席率总数固定 13；低于 80% 的课程卡变红；主页 Spectrum 旁边每门低于 80% 的课就有一颗红色彗星；助手页的星球在左右正中、对话框在右 | **有改 Java**：`Course.TOTAL_CLASSES = 13`，`setAttendance(code, attended)` 不再收 total；旧资料载入时换算成 13 堂。`spectrum/attendance` 只收 code、attended。BackendTest：125 passed | 完成 |
 | 2026-11-30 | 第三轮：助手页换成小行星；Teammate finder 变成飘浮的星球（划过看摘要，点进详情）；Spectrum 拿掉 weekly timetable 区块（课程卡里的上课时间还在）；失物、二手加照片；résumé 空的部分显示灰色范例（不会印出来）；Calendar 可以连 Google | **有改 Java**：新 `GoogleActivity extends CalendarEntry`（calendar.txt 类型 GOOGLE）、`GoogleCalendarService`（`user_calendars.txt`：`userId\|网址`，不可提交；只允许 calendar.google.com，不跟随转址）、`IcsReader`（RRULE、EXDATE、时区，只用 String 和数组）、`CalendarSyncException`。新 API `calendar/google`、`googleconnect`、`googlesync`、`googleimport`、`googledisconnect`。照片在 `uploads/`，交 zip 时要一起放。新示范资料：4 个 mock deadline、5 个队伍、ILMU AI Hackathon（日期是假的）。BackendTest：125 passed | 完成 |
