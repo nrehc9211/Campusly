@@ -88,6 +88,12 @@
 ## B. UI → backend 变更记录（每次改 UI/UX 都要加一条）
 | 日期 | UI 改了什么 | backend 要改吗 | 状态 |
 |---|---|---|---|
+| 2026-12-01 | 登入后的星系和 Welcome 一样会转；所有背景不再跟着鼠标动；黑洞后换页缩短 | 没有改 Java | 完成 |
+| 2026-12-01 | 主页和登入后的星系恢复，但不再旋转（只轻轻漂浮），圆环拿掉；登录页保留 SpaceDrift；Welcome 右上角的 Log in / Get started 删掉；黑洞动画重写（不经过 React 重画，黑屏时才换页）；正式版登录页也有 Log in as Admin (demo) | **有改 Java**：`DEMO_ADMIN` 预设改成 1，还是只有本机能用 | 完成 |
+| 2026-12-01 | 新背景 SpaceDrift：登录页和登入后每页都是慢慢漂移的太空，不旋转、点击不加速；拿掉主页的螺旋、圆环和连线；日历只留 Import Google (.ics) | **有改 Java**：所有 API key 都放 `config.txt`（`USER_KEY_<userId>=`），不再有 `user_keys.txt`；`GoogleCalendarService` 只读 .ics 文字，没有网络连接，删掉 `CalendarSyncException`、`user_calendars.txt`、API `google` / `googleconnect` / `googlesync`，新 API `googleremove`；Java 源码全部改成 ASCII（中文写成 \\u）；补注释；加 NetBeans 项目；SDG 4；清掉 3 个真人账号 | 完成 |
+| 2026-12-01 | 加 Scanner 文字菜单（官方规则要求），和网站同时运行，共用资料 | **有改 Java**：新 package `console`：抽象类 `TextMenu` + 9 个子菜单、`Console`（Scanner）。`ServiceHub.lock`：网站和文字菜单轮流用 manager，等用户打字时会放开锁。没有键盘时（后台启动）只跑网站 | 完成 |
+| 2026-12-01 | 助手会查 310 题 FAQ；答不到就出现 Send a question ticket；助手页有 My tickets；Admin 多一页 Tickets；Campus FAQ 换掉 6 个 [SAMPLE]，放 14 个 FAQ 文件里没有的 | **有改 Java**：`GuideEntry extends FaqEntry`（`campus_guide.txt`：number\|section\|question\|answer，只读）、`QuestionWords`（平行数组，去虚词、马来文和中文对应、罕见字加权）、`FaqManager.search()`、`Ticket` + `TicketManager`（`tickets.txt`：id\|userId\|question\|status\|created\|answer\|answeredOn，每人最多 5 张未回答）、`TicketLimitException`。AI 规则改了：ILMU 先用 FAQ 答（[FAQ]），一般知识也会答但标明（[GENERAL]），UM 的事实查不到才叫人发 ticket（[TICKET]）。新 API `assistant/ticket`、`assistant/tickets`、`admin/tickets`、`answerticket`、`deleteticket`、`guide` | 完成 |
+| 2026-12-01 | 登录页多一个 Log in as Admin (demo) 按钮，只在本机、而且 config 打开时出现 | **有改 Java**：`DEMO_ADMIN=1`（预设关）；新 API `auth/demoadmin`；`auth/me` 未登入时回传 `demoAdmin`；`ApiRequest.isLocal()` 由 `HttpApiServer` 设定，经过 tunnel 的请求一律不算本机 | 完成 |
 | 2026-12-01 | 修 Host a team 闪退：资料没填完时弹窗留在 Teammate finder，列出缺哪几项；填完保存后自动打开 Host 页 | 没有改 Java（完整与否还是 `isProfileComplete()` 决定） | 完成 |
 | 2026-12-01 | 登录页转场变顺：卡片缩小时 3D 画布不再每帧改尺寸，只缩放；登录窗口从右边弹进来；提示字和发光边淡出 | 没有改 Java | 完成 |
 | 2026-12-01 | 出席率总数固定 13；低于 80% 的课程卡变红；主页 Spectrum 旁边每门低于 80% 的课就有一颗红色彗星；助手页的星球在左右正中、对话框在右 | **有改 Java**：`Course.TOTAL_CLASSES = 13`，`setAttendance(code, attended)` 不再收 total；旧资料载入时换算成 13 堂。`spectrum/attendance` 只收 code、attended。BackendTest：125 passed | 完成 |

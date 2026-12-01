@@ -20,10 +20,12 @@ public class ChatMessage {
         this.text = text;
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(userId, time, role, text);
     }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson() {
         return new JsonBuilder().put("time", time).put("role", role).put("text", text).toString();
     }

@@ -37,6 +37,7 @@ public class CalendarManager {
         this.courses = courses;
     }
 
+    /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
     public void load() {
         entryCount = 0;
         nextNumber = 1;
@@ -67,6 +68,7 @@ public class CalendarManager {
         }
     }
 
+    /** Writes every stored object back to its txt file. */
     public void save() {
         String[] lines = new String[entryCount];
         for (int i = 0; i < entryCount; i++) {
@@ -75,13 +77,14 @@ public class CalendarManager {
         FileManager.writeLines(FileManager.CALENDAR_FILE, lines, entryCount);
     }
 
+    /** The next free ID, e.g. the number after the highest one. */
     private String newId() {
         String id = String.format("C%04d", nextNumber);
         nextNumber++;
         return id;
     }
 
-    /** Checks HH:mm format, 06:00–24:00 range and end after start. */
+    /** Checks HH:mm format, 06:00-24:00 range and end after start. */
     private static void checkTimes(String start, String end) throws InvalidInputException {
         if (!validTime(start) || !validTime(end)) {
             throw new InvalidInputException("Time must look like 18:30 (24-hour clock).");
@@ -91,6 +94,7 @@ public class CalendarManager {
         }
     }
 
+    /** True for a time written as HH:mm. */
     private static boolean validTime(String t) {
         if (t == null || t.length() != 5 || t.charAt(2) != ':') {
             return false;
@@ -140,15 +144,17 @@ public class CalendarManager {
 
     private String lastOverlap = "";
 
-    /** What the last added / edited activity overlaps, e.g. "WIX1002 Lecture · DK1 10:00–12:00", or "". */
+    /** What the last added / edited activity overlaps, e.g. "WIX1002 Lecture - DK1 10:00-12:00", or "". */
     public String getLastOverlap() {
         return lastOverlap;
     }
 
+    /** Title and time of an entry, for overlap notes. */
     private static String describe(CalendarEntry c) {
-        return c == null ? "" : c.getTitle() + " " + c.getStart() + "–" + c.getEnd();
+        return c == null ? "" : c.getTitle() + " " + c.getStart() + "\u2013" + c.getEnd();
     }
 
+    /** Checks every field of an activity and returns the cleaned values. */
     private String[] checkActivity(String title, String date, String start, String end, String visibility,
                                    String repeat, String repeatUntil) throws InvalidInputException {
         String t = TextUtil.requireText("Title", title, 60);
@@ -186,6 +192,7 @@ public class CalendarManager {
         return e;
     }
 
+    /** Position in the array found with a loop, or -1. */
     private int indexOf(String id) {
         for (int i = 0; i < entryCount; i++) {
             if (entries[i].getId().equalsIgnoreCase(id.trim())) {
@@ -195,6 +202,7 @@ public class CalendarManager {
         return -1;
     }
 
+    /** The entry if this user may change it, otherwise an exception (polymorphism: canEdit). */
     private CalendarEntry findEditable(User user, String id) throws NotFoundException, UnauthorizedException {
         int idx = TextUtil.isBlank(id) ? -1 : indexOf(id);
         if (idx == -1) {
@@ -207,6 +215,7 @@ public class CalendarManager {
         return entries[idx];
     }
 
+    /** Changes one of the user's own activities. */
     public void editActivity(User user, String id, String title, String date, String start, String end,
                              String visibility, String repeat, String repeatUntil)
             throws NotFoundException, UnauthorizedException, InvalidInputException {
@@ -217,6 +226,7 @@ public class CalendarManager {
         save();
     }
 
+    /** Deletes one of the user's own activities. */
     public void deleteActivity(User user, String id) throws NotFoundException, UnauthorizedException {
         CalendarEntry e = findEditable(user, id);
         int idx = indexOf(e.getId());
@@ -260,6 +270,7 @@ public class CalendarManager {
         entryCount = n;
     }
 
+    /** Deletes the imported Google events of one person and saves. */
     public synchronized void removeGoogle(String ownerId) {
         dropGoogle(ownerId);
         save();
@@ -331,7 +342,7 @@ public class CalendarManager {
 
     /**
      * Gives every timed entry that overlaps another one on the same day a note like
-     * "Overlaps with Lab 13:00–15:00". Deadlines (no time) are skipped. Two nested loops, no Collections.
+     * "Overlaps with Lab 13:00-15:00". Deadlines (no time) are skipped. Two nested loops, no Collections.
      */
     public static int markOverlaps(CalendarEntry[] week) {
         int count = 0;
@@ -346,7 +357,7 @@ public class CalendarManager {
                     continue;
                 }
                 if (week[i].getStartMinutes() < o.getEndMinutes() && o.getStartMinutes() < week[i].getEndMinutes()) {
-                    note += (note.isEmpty() ? "Overlaps with " : ", ") + o.getTitle() + " " + o.getStart() + "–" + o.getEnd();
+                    note += (note.isEmpty() ? "Overlaps with " : ", ") + o.getTitle() + " " + o.getStart() + "\u2013" + o.getEnd();
                 }
             }
             week[i].setOverlapNote(note);

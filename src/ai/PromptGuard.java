@@ -72,6 +72,7 @@ public class PromptGuard {
         }
     }
 
+    /** AI requests this user has left today, or -1 for no limit. */
     public int remainingToday(User user) {
         if (dailyLimit <= 0) {
             return -1;                      // -1 = unlimited

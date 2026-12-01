@@ -112,7 +112,8 @@ export const AUTH = {
     sub: 'Students and Admin log in here. Student ID works after it is added to your profile.',
     helper: 'Demo project – do not use your real UM password.',
     primary: 'Log in',
-    secondary: 'New here? Create an account'
+    secondary: 'New here? Create an account',
+    demoAdmin: 'Log in as Admin (demo)'
   },
   signup: {
     badge: 'JOIN THE COMMUNITY',

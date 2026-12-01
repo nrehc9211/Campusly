@@ -8,6 +8,7 @@ import model.Assignment;
 import model.ChatMessage;
 import model.Post;
 import model.Student;
+import model.Ticket;
 import model.User;
 import util.JsonBuilder;
 
@@ -33,6 +34,19 @@ public class HomeApi extends ApiHandler {
                     items[i] = list[i].toJson();
                 }
                 return okJson().putRaw("messages", JsonBuilder.array(items, items.length)).toString();
+            }
+            case "ticket": {         // a question the assistant could not answer
+                User u = needStudent(r);
+                hub.guard.checkText("Question", r.get("q"));
+                return okJson().put("id", hub.tickets.create(u, r.get("q")).getId()).toString();
+            }
+            case "tickets": {
+                Ticket[] list = hub.tickets.getFor(needUser(r).getId());
+                String[] items = new String[list.length];
+                for (int i = 0; i < list.length; i++) {
+                    items[i] = list[i].toJson("");
+                }
+                return okJson().putRaw("tickets", JsonBuilder.array(items, items.length)).toString();
             }
             case "clear": {
                 hub.chat.clear(needUser(r).getId());
@@ -63,6 +77,7 @@ public class HomeApi extends ApiHandler {
         return okJson().put("reply", res.getText()).put("fromAI", res.isFromAI()).put("note", res.getNote()).toString();
     }
 
+    /** Everything the hub page shows for this student. */
     private String dashboard(Student s) {
         Assignment[] soon = hub.courses.getUpcoming(s.getId(), 7);
         String[] si = new String[soon.length];

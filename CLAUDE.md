@@ -7,7 +7,7 @@ Project brief for Claude Code. Read this whole file before writing code. Items m
 - Course: Fundamentals of Programming (FOP), Universiti Malaya, FCSIT. Group hackathon project.
 - Track: **Track 2 – Campus Life & Student Services**. (Template example: Campus Services Assistant; example AI feature: answer questions about campus services.)
 - Project (our own proposal): **Student Service Hub**, UI brand name **Campusly**.
-- Team: 3 people. **Deadline: 1 December 2026.** Today is about 23 November 2026, so there are roughly 8 days.
+- Team: 3 people. **Deadline: 10 December 2026, 11 pm (hackathon portal and Spectrum).** Today is about 23 November 2026, so there are roughly 8 days.
 - Submission: one `.zip` named `G??_T2_StudentServiceHub.zip` (group number to be filled in) containing the full source (Java backend + frontend), all data `.txt` files and short run instructions. Plus a project report (the official template, as .docx or .pdf) and a 5–7 minute video.
 
 ## 2. Hard rules (official template, Part A) — never break these

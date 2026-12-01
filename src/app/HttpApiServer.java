@@ -61,12 +61,14 @@ public class HttpApiServer {
         register("admin", new AdminApi(hub));
     }
 
+    /** Connects a group name (first part of the address) with its handler. */
     private void register(String group, ApiHandler h) {
         groups[handlerCount] = group;
         handlers[handlerCount] = h;
         handlerCount++;
     }
 
+    /** The handler of a group, or null. */
     private ApiHandler find(String group) {
         for (int i = 0; i < handlerCount; i++) {
             if (groups[i].equals(group)) {
@@ -76,6 +78,7 @@ public class HttpApiServer {
         return null;
     }
 
+    /** Starts the web server on this computer. */
     public void start(int port) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/api/", this::handleApi);
@@ -89,9 +92,11 @@ public class HttpApiServer {
 
     // ---------------- API ----------------
 
+    /** One request: finds the user, calls the handler and turns every custom exception into an error message. */
     private void handleApi(HttpExchange ex) throws IOException {
         String json;
         String setCookie = null;
+        boolean locked = false;
         try {
             String[] parts = ex.getRequestURI().getPath().split("/");      // "", "api", group, action
             if (parts.length < 4) {
@@ -99,7 +104,10 @@ public class HttpApiServer {
             }
             String body = ex.getRequestMethod().equals("POST") ? readBody(ex.getRequestBody()) : "";
             ApiRequest r = new ApiRequest(ex.getRequestMethod(), ex.getRequestURI().getRawQuery(), body);
+            r.setLocal(isLocal(ex));
             String token = cookie(ex, "session");
+            hub.lock.lock();                    // the text menu may be using the managers
+            locked = true;
             String userId = sessions.find(token);
             if (userId != null) {
                 try {
@@ -128,6 +136,10 @@ public class HttpApiServer {
             json = new JsonBuilder().put("ok", false).put("type", "ServerError")
                 .put("error", "Something went wrong on the server: " + e).toString();
             e.printStackTrace();
+        } finally {
+            if (locked) {
+                hub.lock.unlock();
+            }
         }
         if (setCookie != null) {
             ex.getResponseHeaders().add("Set-Cookie", setCookie);
@@ -135,6 +147,22 @@ public class HttpApiServer {
         send(ex, 200, "application/json; charset=utf-8", json.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** True only for http://localhost on this computer. A tunnel (e.g. Cloudflare) has another host name and adds headers. */
+    private static boolean isLocal(HttpExchange ex) {
+        String host = ex.getRequestHeaders().getFirst("Host");
+        if (host == null || !(host.startsWith("localhost:") || host.startsWith("127.0.0.1:"))) {
+            return false;
+        }
+        String[] proxyHeaders = { "Cf-Connecting-Ip", "Cf-Ray", "Cdn-Loop", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded" };
+        for (int i = 0; i < proxyHeaders.length; i++) {
+            if (ex.getRequestHeaders().containsKey(proxyHeaders[i])) {
+                return false;
+            }
+        }
+        return ex.getRemoteAddress().getAddress().isLoopbackAddress();
+    }
+
+    /** Reads the form data, with a size limit. */
     private static String readBody(InputStream in) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
@@ -148,6 +176,7 @@ public class HttpApiServer {
         return buf.toString(StandardCharsets.UTF_8);
     }
 
+    /** The value of one cookie, or null. */
     private static String cookie(HttpExchange ex, String name) {
         String all = ex.getRequestHeaders().getFirst("Cookie");
         if (all == null) {
@@ -165,6 +194,7 @@ public class HttpApiServer {
 
     // ---------------- static files ----------------
 
+    /** Sends a file of the web page; addresses that leave the folder are refused. */
     private static void serveFile(HttpExchange ex, File root, String relative) throws IOException {
         if (relative.contains("..") || relative.contains("\\")) {               // no escaping the folder
             send(ex, 403, "text/plain", "Forbidden".getBytes(StandardCharsets.UTF_8));
@@ -178,6 +208,7 @@ public class HttpApiServer {
         send(ex, 200, contentType(f.getName()), Files.readAllBytes(f.toPath()));
     }
 
+    /** File type by the ending of the name. */
     private static String contentType(String name) {
         String n = name.toLowerCase();
         if (n.endsWith(".html")) return "text/html; charset=utf-8";
@@ -189,6 +220,7 @@ public class HttpApiServer {
         return "application/octet-stream";
     }
 
+    /** Sends the answer to the browser. */
     private static void send(HttpExchange ex, int status, String type, byte[] bytes) throws IOException {
         ex.getResponseHeaders().set("Content-Type", type);
         ex.getResponseHeaders().set("Cache-Control", "no-store");
@@ -198,6 +230,7 @@ public class HttpApiServer {
         }
     }
 
+    /** The user of a session token (used by tests). */
     public User userForTesting(String token) throws NotFoundException {
         return hub.users.findById(sessions.find(token));
     }

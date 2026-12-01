@@ -5,8 +5,8 @@ package util;
  * config.txt holds the API key, so it is never uploaded to GitHub.
  */
 public class Config {
-    private final String[] keys = new String[50];
-    private final String[] values = new String[50];
+    private final String[] keys = new String[300];
+    private final String[] values = new String[300];
     private int count = 0;
 
     public Config(String path) {
@@ -32,6 +32,7 @@ public class Config {
         return defaultValue;
     }
 
+    /** A setting as a whole number, or the default. */
     public int getInt(String key, int defaultValue) {
         try {
             return Integer.parseInt(get(key, String.valueOf(defaultValue)));

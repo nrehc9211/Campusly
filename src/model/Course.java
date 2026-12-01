@@ -26,6 +26,7 @@ public class Course {
         this.name = name;
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(studentId, code, name, String.valueOf(attended), String.valueOf(total));
     }
@@ -55,6 +56,7 @@ public class Course {
         return total > 0 && attended * 100 < MIN_ATTENDANCE * total;
     }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson() {
         return new JsonBuilder().put("code", code).put("name", name).put("attended", attended).put("total", total)
             .put("percent", getAttendancePercent()).put("lowAttendance", isAttendanceLow()).toString();

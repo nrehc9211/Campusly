@@ -46,14 +46,17 @@ public class Event {
         return normalise(name).equals(normalise(otherName)) && date.equals(otherDate);
     }
 
+    /** Lower case without extra spaces, to compare names. */
     private static String normalise(String s) {
         return s.toLowerCase().replace(" ", "");
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(id, name, date, organiser, details, link, status, createdBy);
     }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson() {
         return new JsonBuilder().put("id", id).put("name", name).put("date", date).put("organiser", organiser)
             .put("details", details).put("link", link).put("verified", isVerified()).put("past", isPast())
@@ -70,6 +73,7 @@ public class Event {
 
     public void verify() { status = "VERIFIED"; }
 
+    /** Replaces the changeable fields after they were checked. */
     public void update(String name, String date, String organiser, String details, String link) {
         this.name = name;
         this.date = date;

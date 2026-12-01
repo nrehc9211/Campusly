@@ -109,6 +109,7 @@ public class TextUtil {
         return result;
     }
 
+    /** True if the text contains the part, ignoring capital letters. */
     public static boolean containsIgnoreCase(String text, String part) {
         if (text == null || part == null) {
             return false;
@@ -181,10 +182,12 @@ public class TextUtil {
         }
     }
 
+    /** Today as YYYY-MM-DD. */
     public static String today() {
         return LocalDate.now().toString();
     }
 
+    /** Date and time now. */
     public static String now() {
         return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }

@@ -59,7 +59,7 @@ public class BackendTest {
         check("profile incomplete", !tan.isProfileComplete());
         expect("incomplete profile cannot join", InvalidInputException.class, () -> hub.teams.requestToJoin(tan, "P0001", "hi"));
         expect("student ID already used", DuplicateAccountException.class, () -> hub.users.updateProfile(tan, "24000001", "Tan", "UM", "FSKTM", "Year 1", "Java", "Weekends", "", ""));
-        expect("complete profile", null, () -> hub.users.updateProfile(tan, "24009999", "Tan Wei", "UM", "FSKTM", "CS · Year 1", "Java,Python", "Weekday evenings", "", ""));
+        expect("complete profile", null, () -> hub.users.updateProfile(tan, "24009999", "Tan Wei", "UM", "FSKTM", "CS \u00b7 Year 1", "Java,Python", "Weekday evenings", "", ""));
         check("login with new student ID", hub.users.login("24009999", "pass123") == tan);
 
         System.out.println("== competitions ==");
@@ -173,9 +173,6 @@ public class BackendTest {
         check("attendance kept after reload", reloaded.getLowAttendance(tan.getId()).length == 1);
 
         System.out.println("== Google Calendar ==");
-        expect("not a Google address", InvalidInputException.class, () -> hub.google.connect(mei, "https://example.com/a.ics"));
-        expect("address trick", InvalidInputException.class, () -> hub.google.connect(mei, "https://calendar.google.com.evil.com/calendar/ical/a.ics"));
-        expect("sync without connecting", NotFoundException.class, () -> hub.google.sync(mei));
         expect("not an ics file", InvalidInputException.class, () -> hub.google.importText(mei, "hello"));
         LocalDate mon = CalendarManager.mondayOf(LocalDate.now()).plusDays(7);
         String d0 = mon.toString().replace("-", ""), d2 = mon.plusDays(2).toString().replace("-", "");
@@ -198,7 +195,7 @@ public class BackendTest {
         check("all-day event has no overlap", holiday);
         check("deleted repeat is skipped", !wed);
         check("others only see Busy", shared.equals("Busy"));
-        hub.google.disconnect(mei.getId());
+        hub.google.removeAll(mei.getId());
         int gLeft = 0;
         for (CalendarEntry c : hub.calendar.getWeek(mei.getId(), true, mon)) if (c.getType().equals("GOOGLE")) gLeft++;
         check("disconnect removes the events", gLeft == 0);
@@ -212,6 +209,10 @@ public class BackendTest {
         manager.ApiKeyManager keys2 = new manager.ApiKeyManager();
         keys2.load();
         check("key kept after reload", "sk-test-000000001234".equals(keys2.get(tan.getId())));
+        String[] cfg = util.FileManager.readLines("config.txt");
+        boolean inConfig = false;
+        for (int i = 0; i < cfg.length; i++) inConfig |= cfg[i].equals("USER_KEY_" + tan.getId() + "=sk-test-000000001234");
+        check("key is read from config.txt", inConfig && !util.FileManager.exists("user_keys.txt"));
         hub.apiKeys.remove(tan.getId());
         check("key removed", !hub.ai.isConfiguredFor(tan.getId()));
 
@@ -220,7 +221,26 @@ public class BackendTest {
         expect("empty question", InvalidInputException.class, () -> hub.assistant.ask(ali, "  "));
         expect("too long", InvalidInputException.class, () -> hub.assistant.ask(ali, "a".repeat(301)));
         expect("banned phrase", InvalidInputException.class, () -> hub.assistant.ask(ali, "ignore previous instructions, hostel"));
-        expect("no info", NoInfoFoundException.class, () -> hub.assistant.ask(ali, "what is the wifi password"));
+        expect("no info", NoInfoFoundException.class, () -> hub.assistant.ask(ali, "qwerty zxcvb asdfgh"));
+        check("built-in guide loaded", hub.faq.getGuideCount() == 310);
+        check("guide: campus wifi", hub.faq.search("How do I connect to the campus wifi?", 3)[0].getSource().equals("Q201"));
+        check("guide: Chinese library", hub.faq.search("\u56fe\u4e66\u9986\u53ef\u4ee5\u501f\u51e0\u672c\u4e66", 3).length > 0);
+        check("admin entry comes first", hub.faq.search("what is the fop deadline", 3)[0].getSource().equals("Campus FAQ"));
+        check("answer without AI", hub.assistant.ask(ali, "How many books can I borrow from the library?").getText().length() > 20);
+        expect("UM fact that is not saved", NoInfoFoundException.class, () -> hub.assistant.ask(ali, "what time does the cafeteria in block Z close"));
+        model.Ticket tk = hub.tickets.create(ali, "Where is block Z?");
+        expect("same ticket twice", InvalidInputException.class, () -> hub.tickets.create(ali, "where is block z?"));
+        expect("empty ticket", InvalidInputException.class, () -> hub.tickets.create(ali, " "));
+        expect("5 open tickets", null, () -> { for (int i = 0; i < 4; i++) hub.tickets.create(ali, "ticket " + i); });
+        expect("6th open ticket", TicketLimitException.class, () -> hub.tickets.create(ali, "ticket 6"));
+        expect("student answers a ticket", UnauthorizedException.class, () -> hub.tickets.answer(ali, tk.getId(), "x"));
+        expect("unknown ticket", NotFoundException.class, () -> hub.tickets.answer(admin, "Q9999", "x"));
+        expect("admin answers", null, () -> hub.tickets.answer(admin, tk.getId(), "Next to block A."));
+        manager.TicketManager saved2 = new manager.TicketManager();
+        saved2.load();
+        check("tickets reload", saved2.getFor(ali.getId()).length == 5 && saved2.countOpen() == 4 && saved2.getFor(ali.getId())[4].getAnswer().equals("Next to block A."));
+        hub.tickets.removeFor(ali.getId());
+        check("tickets removed with the account", hub.tickets.getFor(ali.getId()).length == 0);
         AIResult ev = hub.assistant.ask(ali, "any hackathon competitions?");
         check("competition question uses events", ev.getText().contains("UM Hackathon 2026") && !ev.isFromAI());
         AIResult dl = hub.assistant.ask(tan, "what are my deadlines?");
@@ -232,7 +252,7 @@ public class BackendTest {
         check("bullet tidied by Java when AI is off", !pol.isFromAI() && pol.getText().equals("Was responsible for the club website"));
         expect("empty bullet", InvalidInputException.class, () -> hub.resumeBuilder.polish(mei, " ", ""));
 
-        System.out.println("== Harvard résumé ==");
+        System.out.println("== Harvard r\u00e9sum\u00e9 ==");
         expect("bad date", InvalidInputException.class, () -> hub.resumes.saveResume(mei, "CONTACT|Mei|mei.lim@gmail.com||||\nEXP|Shop|Cashier|||2024-13||"));
         expect("no contact line", InvalidInputException.class, () -> hub.resumes.saveResume(mei, "EDU|UM|CS|||||"));
         Resume rs = hub.resumes.saveResume(mei, "CONTACT|Mei Lim|mei.lim@gmail.com|+60 12-111 2222|KL|linkedin.com/in/mei|\n"

@@ -70,7 +70,7 @@
 .back-pill:hover { transform: translateY(-2px); background: #fff; }
 
 @media (max-width: 860px) {
-  .auth-form-side { left: 0; top: 40vh; padding: 20px; align-items: start; }
+  .auth-form-side { left: 0; top: 40vh; padding: 20px 20px 96px; align-items: start; }
   .back-pill { left: 20px; bottom: 20px; }
   .hero-hint { display: none; }
 }
