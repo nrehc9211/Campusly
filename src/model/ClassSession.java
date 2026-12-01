@@ -6,7 +6,7 @@ import util.JsonBuilder;
 import util.TextUtil;
 
 /**
- * One weekly class of a course, e.g. "WIX1002 Lecture, every Monday 10:00–12:00, DK1, offline".
+ * One weekly class of a course, e.g. "WIX1002 Lecture, every Monday 10:00-12:00, DK1, offline".
  * The student types these in on the Spectrum page; they repeat every week and are shown in the
  * Calendar as ClassEntry objects.
  * classes.txt: id|studentId|courseCode|type|day|start|end|location|mode
@@ -71,6 +71,7 @@ public class ClassSession {
         return type.charAt(0) + type.substring(1).toLowerCase();
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(id, studentId, courseCode, type, day, start, end, location, mode);
     }
@@ -90,6 +91,7 @@ public class ClassSession {
     public String getLocation() { return location; }
     public String getMode() { return mode; }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson(String courseName) {
         return new JsonBuilder().put("id", id).put("code", courseCode).put("name", courseName).put("type", type)
             .put("typeLabel", getTypeLabel()).put("day", day).put("dayIndex", getDayIndex()).put("start", start)

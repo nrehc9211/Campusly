@@ -34,7 +34,7 @@ public class Student extends User {
     public String[] getMenuOptions() {
         return new String[] {
             "Dashboard", "Teammate finder", "Lost & found", "Secondhand market", "Spectrum courses",
-            "Calendar", "Résumé builder", "Campus assistant", "Settings & profile"
+            "Calendar", "R\u00e9sum\u00e9 builder", "Campus assistant", "Settings & profile"
         };
     }
 

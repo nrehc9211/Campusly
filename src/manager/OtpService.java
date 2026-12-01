@@ -55,6 +55,7 @@ public class OtpService {
         removeAt(idx);
     }
 
+    /** Position in the array found with a loop, or -1. */
     private int indexOf(String email) {
         for (int i = 0; i < count; i++) {
             if (emails[i].equals(email.trim().toLowerCase())) {
@@ -64,6 +65,7 @@ public class OtpService {
         return -1;
     }
 
+    /** Forgets the code of an email after it was used. */
     private void removeEmail(String email) {
         int idx = indexOf(email);
         if (idx != -1) {

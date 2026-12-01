@@ -85,10 +85,7 @@ function Nav({ active, goSection, go }) {
       <nav className="w-links" aria-label="Sections">
         {links.map(([k, l]) => <a key={k} href={'#/welcome/' + k} className={active === k ? 'active' : ''} onClick={e => { e.preventDefault(); goSection(k); }}>{l}</a>)}
       </nav>
-      <div className="w-actions">
-        <button type="button" className="g-btn ghost" onClick={() => go('#/login')}>Log in</button>
-        <CosmicButton size="sm" onClick={() => go('#/signup')}>Get started</CosmicButton>
-      </div>
+      <div className="w-actions" aria-hidden="true" />
     </header>
     <motion.div className={'w-progress' + (hidden ? ' top' : '')} style={{ scaleX: progress }} role="progressbar" aria-label="Page scroll progress" />
     </>
@@ -375,7 +372,7 @@ export default function Welcome({ section, go, toast }) {
     <MotionConfig reducedMotion="user">
     <div className="welcome">
       <div className="w-sky" aria-hidden="true">
-        <Galaxy transparent clickWarp={false} dpr={1.25} density={1} glowIntensity={0.28} starSpeed={0.3} hueShift={240} saturation={0.45} twinkleIntensity={0.4} mouseRepulsion={false} intro={false} />
+        <Galaxy transparent clickWarp={false} rotationSpeed={0} mouseInteraction={false} dpr={1.25} density={1} glowIntensity={0.28} starSpeed={0.3} hueShift={240} saturation={0.45} twinkleIntensity={0.4} mouseRepulsion={false} intro={false} />
         <div className="w-tint" style={{ '--g': glow }} />
       </div>
       <Nav active={active} goSection={goSection} go={go} />

@@ -29,6 +29,7 @@ public class PostManager {
 
     // ---------- file I/O ----------
 
+    /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
     public void load() {
         postCount = 0;
         nextNumber = 1;
@@ -64,6 +65,7 @@ public class PostManager {
         return null;
     }
 
+    /** Keeps the next ID above every loaded ID. */
     private void updateNextNumber(String id) {
         try {
             int n = Integer.parseInt(id.substring(1));
@@ -75,6 +77,7 @@ public class PostManager {
         }
     }
 
+    /** Writes every stored object back to its txt file. */
     public void save() {
         String[] lines = new String[postCount];
         for (int i = 0; i < postCount; i++) {
@@ -83,12 +86,14 @@ public class PostManager {
         FileManager.writeLines(FileManager.POSTS_FILE, lines, postCount);
     }
 
+    /** The next free ID, e.g. the number after the highest one. */
     private String newId() {
         String id = String.format("P%04d", nextNumber);
         nextNumber++;
         return id;
     }
 
+    /** Adds a post at the end of the array and increases the counter. */
     private void addToArray(Post p) throws ArrayFullException {
         if (postCount == MAX_POSTS) {
             throw new ArrayFullException("No more posts can be added (max " + MAX_POSTS + ").");
@@ -145,6 +150,7 @@ public class PostManager {
         return p;
     }
 
+    /** Checks every field and publishes an item for sale. */
     public SecondHandPost createSalePost(Student owner, String title, String description, double price,
                                          String condition, String category, String pickupLocation)
             throws InvalidInputException, ArrayFullException {
@@ -204,6 +210,7 @@ public class PostManager {
 
     // ---------- find / search ----------
 
+    /** Position in the array found with a loop, or -1. */
     private int indexOf(String id) {
         for (int i = 0; i < postCount; i++) {
             if (posts[i].getId().equalsIgnoreCase(id.trim())) {
@@ -213,6 +220,7 @@ public class PostManager {
         return -1;
     }
 
+    /** The post with this ID, or NotFoundException. */
     public Post findById(String id) throws NotFoundException {
         if (TextUtil.isBlank(id) || indexOf(id) == -1) {
             throw new NotFoundException("No post with ID " + id + ".");
@@ -220,6 +228,7 @@ public class PostManager {
         return posts[indexOf(id)];
     }
 
+    /** True if the post belongs to this page (TEAM, LOSTFOUND, SALE or ALL). */
     private boolean inGroup(Post p, String group) {
         if (group == null || group.equals("ALL")) {
             return true;
@@ -279,6 +288,7 @@ public class PostManager {
         return result;
     }
 
+    /** True if the post fits the chosen place and status. */
     private boolean lostFoundFilter(LostFoundPost p, String location, String status) {
         boolean locOk = TextUtil.isBlank(location) || TextUtil.containsIgnoreCase(p.getLocation(), location);
         boolean statusOk = TextUtil.isBlank(status) || p.getStatus().equalsIgnoreCase(status.trim());
@@ -326,6 +336,7 @@ public class PostManager {
 
     // ---------- sorting (bubble sort by hand, no Arrays.sort) ----------
 
+    /** Bubble sort by date and ID, newest first. */
     private void sortNewestFirst(Post[] arr) {
         for (int i = 0; i < arr.length - 1; i++) {
             for (int j = 0; j < arr.length - 1 - i; j++) {
@@ -340,6 +351,7 @@ public class PostManager {
         }
     }
 
+    /** Bubble sort by price, cheapest first. */
     private void sortByPrice(Post[] arr) {
         for (int i = 0; i < arr.length - 1; i++) {
             for (int j = 0; j < arr.length - 1 - i; j++) {
@@ -366,6 +378,7 @@ public class PostManager {
         save();
     }
 
+    /** The seller changes the price (it must be above 0). */
     public void editPrice(User user, String id, double newPrice)
             throws NotFoundException, UnauthorizedException, InvalidInputException {
         SecondHandPost p = (SecondHandPost) findInGroup(id, "SALE");
@@ -412,6 +425,7 @@ public class PostManager {
 
     // ---------- counts for dashboard / report ----------
 
+    /** Number of posts of one kind. */
     public int countByType(String type, boolean onlyOpen) {
         int n = 0;
         for (int i = 0; i < postCount; i++) {

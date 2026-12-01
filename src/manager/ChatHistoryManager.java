@@ -15,6 +15,7 @@ public class ChatHistoryManager {
     private ChatMessage[] messages = new ChatMessage[MAX_MESSAGES];
     private int count = 0;
 
+    /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
     public void load() {
         count = 0;
         String[] lines = FileManager.readLines(FileManager.CHAT_FILE);
@@ -27,6 +28,7 @@ public class ChatHistoryManager {
         }
     }
 
+    /** Writes every stored object back to its txt file. */
     private void save() {
         String[] lines = new String[count];
         for (int i = 0; i < count; i++) {

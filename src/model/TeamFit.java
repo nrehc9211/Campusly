@@ -46,6 +46,7 @@ public class TeamFit {
 
     public int getScore() { return score; }
 
+    /** The data the web page needs, as JSON text. */
     public String toJson() {
         return new util.JsonBuilder().put("teamId", teamId).put("teamTitle", teamTitle).put("score", score)
             .put("skillPercent", getSkillPercent()).put("matchedCount", matchedCount).put("neededCount", neededCount)

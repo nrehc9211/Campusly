@@ -28,6 +28,7 @@ public class ReportGenerator {
         this.events = events;
     }
 
+    /** Counts everything, saves report.txt and returns the text (Admin only). */
     public String generate(User requester) throws UnauthorizedException {
         if (!(requester instanceof Admin)) {
             throw new UnauthorizedException("Only the Admin can generate a report.");

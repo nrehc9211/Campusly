@@ -202,7 +202,7 @@ export default function AccretionDisc({
   useEffect(() => {
     const host = hostRef.current, canvas = canvasRef.current;
     if (!host || !canvas) return undefined;
-    const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false });
+    const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) return undefined;
     // CAMPUSLY: if the browser drops this WebGL context (too many open), start again on a fresh canvas
     const onLost = e => { e.preventDefault(); setGen(g => g + 1); };
@@ -233,7 +233,7 @@ export default function AccretionDisc({
     const ro = new ResizeObserver(resize); ro.observe(canvas);
     let visible = true;
     const io = new IntersectionObserver(es => { visible = es.some(e => e.isIntersecting); }); io.observe(host);
-    let raf = 0, last = 0, t = 0;
+    let raf = 0, last = 0, t = 0, drawn = '';
     const frame = now => {
       raf = requestAnimationFrame(frame);
       if (!visible || document.hidden) { last = 0; return; }
@@ -241,6 +241,8 @@ export default function AccretionDisc({
       last = now;
       const s = live.current;
       t = (t + dt * (reduce ? 0 : s.speed / 50)) % TIME_WRAP;
+      // CAMPUSLY: a galaxy that does not turn is drawn only once for each size
+      const key = bw + 'x' + bh; if (s.speed === 0 && drawn === key) return; drawn = key;
       if (built !== s.count) rebuild(s.count);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.blendFunc(gl.ONE, gl.ONE);

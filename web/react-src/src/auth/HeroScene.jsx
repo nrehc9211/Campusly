@@ -13,7 +13,7 @@ export default function HeroScene() {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     let renderer;
     try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch { return undefined; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
@@ -45,6 +45,8 @@ export default function HeroScene() {
       const w = Math.max(1, wrap.clientWidth), h = Math.max(1, wrap.clientHeight);
       renderer.setSize(w, h, false); camera.aspect = w / h;
       camera.position.z = w / h < 0.9 ? 15 : 11; // fit the shapes in a tall card and on a wide screen
+      // a picture taller than the window shows more above and below; the shapes keep their size
+      camera.fov = 2 * Math.atan(Math.tan(19 * Math.PI / 180) * Math.max(1, h / window.innerHeight)) * 180 / Math.PI;
       camera.updateProjectionMatrix();
       if (reduce) renderer.render(scene, camera);
     };

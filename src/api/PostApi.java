@@ -87,6 +87,7 @@ public class PostApi extends ApiHandler {
         }
     }
 
+    /** Stops a post of another page from being opened here. */
     private Post inGroup(Post p) throws InvalidInputException {
         boolean lf = p.getType().equals("LOST") || p.getType().equals("FOUND");
         if (group.equals("LOSTFOUND") != lf) {
@@ -95,6 +96,7 @@ public class PostApi extends ApiHandler {
         return p;
     }
 
+    /** Keeps only the posts that belong to this page. */
     private Post[] mineOnly(Post[] mine) {
         Post[] tmp = new Post[mine.length];
         int n = 0;
@@ -108,6 +110,7 @@ public class PostApi extends ApiHandler {
         return trim(tmp, n);
     }
 
+    /** Keeps only LOST or only FOUND posts. */
     private static Post[] kindOnly(Post[] list, String kind) {
         if (kind.isEmpty() || kind.equals("ALL")) {
             return list;
@@ -123,6 +126,7 @@ public class PostApi extends ApiHandler {
         return trim(tmp, n);
     }
 
+    /** Keeps only items of one category. */
     private static Post[] categoryOnly(Post[] list, String category) {
         if (category.isEmpty() || category.equals("All")) {
             return list;
@@ -138,6 +142,7 @@ public class PostApi extends ApiHandler {
         return trim(tmp, n);
     }
 
+    /** Copies the first n elements into an array of exactly that size. */
     private static Post[] trim(Post[] tmp, int n) {
         Post[] out = new Post[n];
         for (int i = 0; i < n; i++) {

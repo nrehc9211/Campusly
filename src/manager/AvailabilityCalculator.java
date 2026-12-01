@@ -68,7 +68,7 @@ public class AvailabilityCalculator {
         return free / 2.0;
     }
 
-    /** The longest 'max' free blocks, in day order, e.g. "Tue 17:00–23:00". */
+    /** The longest 'max' free blocks, in day order, e.g. "Tue 17:00-23:00". */
     public static String[] longestFreeSlots(boolean[][] busy, int max) {
         int[] day = new int[DAYS * SLOTS], from = new int[DAYS * SLOTS], to = new int[DAYS * SLOTS];
         int n = 0;
@@ -110,11 +110,12 @@ public class AvailabilityCalculator {
         }
         String[] result = new String[k];
         for (int i = 0; i < k; i++) {
-            result[i] = DAY_NAMES[day[chosen[i]]] + " " + time(from[chosen[i]]) + "–" + time(to[chosen[i]]);
+            result[i] = DAY_NAMES[day[chosen[i]]] + " " + time(from[chosen[i]]) + "\u2013" + time(to[chosen[i]]);
         }
         return result;
     }
 
+    /** Clock time of a half-hour slot. */
     private static String time(int slot) {
         int m = FIRST_MINUTE + slot * 30;
         return String.format("%02d:%02d", m / 60, m % 60);

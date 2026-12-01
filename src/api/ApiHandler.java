@@ -28,6 +28,7 @@ public abstract class ApiHandler {
     /** Returns JSON for the action, or null if this handler has no such action. */
     public abstract String handle(String action, ApiRequest r) throws CampuslyException;
 
+    /** The logged-in user, or UnauthorizedException. */
     protected User needUser(ApiRequest r) throws UnauthorizedException {
         if (r.getUser() == null) {
             throw new UnauthorizedException("Please log in first.");
@@ -35,6 +36,7 @@ public abstract class ApiHandler {
         return r.getUser();
     }
 
+    /** The logged-in student, or UnauthorizedException. */
     protected Student needStudent(ApiRequest r) throws UnauthorizedException {
         User u = needUser(r);
         if (!(u instanceof Student)) {
@@ -43,6 +45,7 @@ public abstract class ApiHandler {
         return (Student) u;
     }
 
+    /** The Admin, or UnauthorizedException. */
     protected Admin needAdmin(ApiRequest r) throws UnauthorizedException {
         User u = needUser(r);
         if (!(u instanceof Admin)) {
@@ -51,10 +54,12 @@ public abstract class ApiHandler {
         return (Admin) u;
     }
 
+    /** The reply of an action that returns no data. */
     protected static String ok() {
         return "{\"ok\":true}";
     }
 
+    /** Starts a successful JSON reply. */
     protected static JsonBuilder okJson() {
         return new JsonBuilder().put("ok", true);
     }
@@ -64,6 +69,7 @@ public abstract class ApiHandler {
         return json.substring(0, json.length() - 1) + "," + JsonUtil.quote(key) + ":" + valueJson + "}";
     }
 
+    /** Display name for a user ID. */
     protected String nameOf(String userId) {
         try {
             return hub.users.findById(userId).getDisplayName();
@@ -78,6 +84,7 @@ public abstract class ApiHandler {
         return with(j, "mine", String.valueOf(viewer != null && p.isOwnedBy(viewer.getId())));
     }
 
+    /** A list of posts as a JSON array. */
     protected String postsJson(Post[] list, User viewer) {
         String[] items = new String[list.length];
         for (int i = 0; i < list.length; i++) {
