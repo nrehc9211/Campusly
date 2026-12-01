@@ -83,7 +83,7 @@ public class StudentMenu extends TextMenu {
         try {
             AIResult r = hub.assistant.ask(me, q);
             hub.chat.add(me.getId(), "USER", q);
-            hub.chat.add(me.getId(), "AI", r.getText());
+            hub.chat.add(me.getId(), "AI", r.getText(), r.getNote());
             show(r);
         } catch (NoInfoFoundException e) {
             hub.chat.add(me.getId(), "USER", q);
