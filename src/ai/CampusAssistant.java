@@ -184,6 +184,7 @@ public class CampusAssistant {
             .append("[FAQ 12,15] if the information below answers the question (write the Q numbers you used; write [FAQ] if it has no number). Follow that information and do not change any date, number or rule.\n")
             .append("[GENERAL] if the information does not answer it but ordinary general knowledge does, e.g. greetings, study tips, programming, writing, time management. Answer it helpfully.\n")
             .append("[TICKET] only if it needs a Universiti Malaya fact (date, fee, rule, place, contact, person) that is not in the information, or private data about a person. Write nothing after this tag.\n")
+            .append("\"The hackathon\" means the WIX1002 FOP Hackathon of ILMU / YTL AI Labs, unless the student names UMHackathon (a different event).\n")
             .append("Try to answer as many questions as you can, but never guess Universiti Malaya facts, teams or items.\n\nInformation:\n").append(own);
         for (int i = 0; i < found.length; i++) {
             sb.append(found[i].getPromptText()).append("\n\n");

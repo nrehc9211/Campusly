@@ -43,7 +43,15 @@ public class GuideEntry extends FaqEntry {
         if (q.getTotalWeight() == 0) {
             return 0;
         }
-        return 0.9 * got / q.getTotalWeight() + 0.1 * Math.min(1, 2.0 * hits / questionText.trim().split(" ").length);
+        double about = isOtherHackathon(q) ? 0.5 : 1;
+        return about * (0.9 * got / q.getTotalWeight() + 0.1 * Math.min(1, 2.0 * hits / questionText.trim().split(" ").length));
+    }
+
+    /** "The hackathon" means the WIX1002 FOP Hackathon (ILMU). UMHackathon is another event and must be named. */
+    private boolean isOtherHackathon(QuestionWords q) {
+        String t = q.getText();
+        return sectionText.startsWith(" umhackathon") && !t.contains("umhackathon") && !t.contains(" um hackathon") && !t.contains(" pekom")
+            && (t.contains("hackathon") || t.contains(" fop"));
     }
 
     /** True if the word is anywhere in this entry. */

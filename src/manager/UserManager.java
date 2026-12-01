@@ -22,7 +22,7 @@ public class UserManager {
     private static final int MAX_ATTEMPTS = 3;
 
     private User[] users = new User[MAX_USERS];
-    private int[] failedAttempts = new int[MAX_USERS];  // same index as users[]; not saved
+    private int[] failedAttempts = new int[MAX_USERS];  // same index as users[]; saved in locks.txt
     private int userCount = 0;
     private int nextNumber = 1;                          // for U0001, U0002, ...
 
@@ -61,6 +61,27 @@ public class UserManager {
             userCount++;
             save();
         }
+        lines = FileManager.readLines(FileManager.LOCKS_FILE);          // userId|wrong passwords
+        for (int i = 0; i < lines.length; i++) {
+            String[] f = TextUtil.fields(lines[i]);
+            int idx = f.length == 2 && f[1].matches("\\d") ? indexOfId(f[0]) : -1;
+            if (idx != -1) {
+                failedAttempts[idx] = Integer.parseInt(f[1]);
+            }
+        }
+    }
+
+    /** Saves the accounts that have wrong passwords, so that a lock is kept after a restart. */
+    private void saveLocks() {
+        String[] lines = new String[userCount];
+        int n = 0;
+        for (int i = 0; i < userCount; i++) {
+            if (failedAttempts[i] > 0) {
+                lines[n] = TextUtil.join(users[i].getId(), String.valueOf(failedAttempts[i]));
+                n++;
+            }
+        }
+        FileManager.writeLines(FileManager.LOCKS_FILE, lines, n);
     }
 
     /** Writes every stored object back to its txt file. */
@@ -165,13 +186,17 @@ public class UserManager {
         }
         if (!users[idx].checkPassword(password)) {
             failedAttempts[idx]++;
+            saveLocks();
             int left = MAX_ATTEMPTS - failedAttempts[idx];
             if (left == 0) {
                 throw new LoginFailedException("Wrong password. The account is now locked.");
             }
             throw new LoginFailedException("Wrong password. " + left + " attempt(s) left.");
         }
-        failedAttempts[idx] = 0;
+        if (failedAttempts[idx] > 0) {
+            failedAttempts[idx] = 0;
+            saveLocks();
+        }
         return users[idx];
     }
 
@@ -263,6 +288,7 @@ public class UserManager {
             throw new NotFoundException("No user with ID " + id + ".");
         }
         failedAttempts[idx] = 0;
+        saveLocks();
     }
 
     /** Deletes only the account (posts and other data stay, as decided). */
@@ -283,6 +309,7 @@ public class UserManager {
         users[userCount - 1] = null;
         userCount--;
         save();
+        saveLocks();
     }
 
     /** Number of students or admins. */

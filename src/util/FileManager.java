@@ -30,6 +30,8 @@ public class FileManager {
     public static final String SPECTRUM_IMPORT_FILE = DATA_DIR + "/spectrum_import.txt";
     public static final String CAMPUS_INFO_FILE = DATA_DIR + "/campus_info.txt";
     public static final String CAMPUS_GUIDE_FILE = DATA_DIR + "/campus_guide.txt";
+    public static final String LOCKS_FILE = DATA_DIR + "/locks.txt";
+    public static final String MESSAGES_FILE = DATA_DIR + "/messages.txt";
     public static final String TICKETS_FILE = DATA_DIR + "/tickets.txt";
     public static final String BANNED_WORDS_FILE = DATA_DIR + "/banned_words.txt";
     public static final String AI_LOG_FILE = DATA_DIR + "/ai_log.txt";

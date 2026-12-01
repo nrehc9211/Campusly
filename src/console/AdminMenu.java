@@ -28,7 +28,7 @@ public class AdminMenu extends TextMenu {
     @Override
     public String[] getOptions() {
         return new String[] { "Overview", "Show posts", "Delete a post", "Show users", "Unlock a user", "Delete a user", "Show campus FAQ", "Add FAQ entry",
-            "Delete FAQ entry", "Question tickets", "Show competitions", "Verify a competition", "Delete a competition", "Generate report", "AI log" };
+            "Delete FAQ entry", "Question tickets", "Show competitions", "Verify a competition", "Delete a competition", "Generate report", "AI log", "Contact messages" };
     }
 
     @Override
@@ -107,7 +107,23 @@ public class AdminMenu extends TextMenu {
                 break;
             }
             case 14: con.print(hub.reports.generate(me)); break;
-            default: con.printAll(AILogger.readLog(me), "The AI log is empty."); break;
+            case 15: con.printAll(AILogger.readLog(me), "The AI log is empty."); break;
+            default: messages(); break;
+        }
+    }
+
+    /** Lists the contact messages and marks one as done. */
+    private void messages() throws CampuslyException {
+        model.ContactMessage[] list = hub.contact.getAll(me);
+        String[] lines = new String[list.length];
+        for (int i = 0; i < list.length; i++) {
+            lines[i] = list[i].getSummary();
+        }
+        con.printAll(lines, "No messages.");
+        String id = con.ask("Message to mark as done (Enter = back)").toUpperCase();
+        if (!id.isEmpty()) {
+            hub.contact.markDone(me, id);
+            con.print("  Done.");
         }
     }
 
