@@ -226,8 +226,8 @@ The last line must be `RESULT: 153 passed, 0 failed`.
 ## Team
 Group: ____________  Lecturer: ____________  Video: ____________
 
-| Name | Matric No. | Tasks and classes |
+| Name | Matric No. | Role |
 |---|---|---|
-| ____________ | ____________ | ____________ |
-| ____________ | ____________ | ____________ |
-| ____________ | ____________ | ____________ |
+| Tan Kai Xue | 24200742 | Leader, full-stack developer |
+| Chew Sian Chern | 24213122 | Full-stack developer |
+| Sim Jia Yi | 24222371 | Data engineer |
