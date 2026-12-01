@@ -29,7 +29,7 @@ export function mount(el, kind, props) {
  */
 export function mountBackground(el) {
   const root = createRoot(el);
-  root.render(<Galaxy transparent clickWarp={false} dpr={1.25} density={1} glowIntensity={0.3} starSpeed={0.4}
+  root.render(<Galaxy transparent clickWarp={false} rotationSpeed={0} mouseInteraction={false} dpr={1.25} density={1} glowIntensity={0.3} starSpeed={0.4}
     hueShift={250} saturation={0.5} twinkleIntensity={0.4} mouseRepulsion={false} intro={false} />);
   return { unmount() { root.unmount(); } };
 }

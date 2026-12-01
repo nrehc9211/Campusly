@@ -14,7 +14,7 @@ public class EducationEntry extends ResumeEntry {
     public String getSectionTitle() { return "EDUCATION"; }
 
     @Override
-    public String getWhere() { return "Education · " + (a.isEmpty() ? "entry" : a); }
+    public String getWhere() { return "Education \u00b7 " + (a.isEmpty() ? "entry" : a); }
 
     @Override
     public int checkProblems(String[] out, int n) {

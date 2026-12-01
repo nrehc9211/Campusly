@@ -6,6 +6,7 @@ import exception.CampuslyException;
 import model.Admin;
 import model.FaqEntry;
 import model.Post;
+import model.Ticket;
 import model.User;
 import util.JsonBuilder;
 
@@ -31,7 +32,7 @@ public class AdminApi extends ApiHandler {
                     .put("pendingRequests", hub.teams.countPending())
                     .put("classes", hub.courses.getClassCount())
                     .put("unverified", hub.events.countUnverified())
-                    .put("aiToday", AILogger.countToday(null)).put("aiTotal", AILogger.countAll()).toString();
+                    .put("openTickets", hub.tickets.countOpen()).put("aiToday", AILogger.countToday(null)).put("aiTotal", AILogger.countAll()).toString();
             }
             case "posts": {
                 String type = r.get("type");
@@ -54,7 +55,8 @@ public class AdminApi extends ApiHandler {
             }
             case "deleteuser": {
                 hub.users.deleteUser(a, r.get("id"));
-                hub.google.disconnect(r.get("id").trim().toUpperCase());
+                hub.tickets.removeFor(r.get("id").trim().toUpperCase());
+                hub.google.removeAll(r.get("id").trim().toUpperCase());
                 hub.apiKeys.remove(r.get("id").trim().toUpperCase());   // the ID may be used again later
                 return ok();
             }
@@ -68,7 +70,44 @@ public class AdminApi extends ApiHandler {
                 for (int i = 0; i < list.length; i++) {
                     items[i] = list[i].toJson();
                 }
-                return okJson().putRaw("entries", JsonBuilder.array(items, items.length)).toString();
+                return okJson().putRaw("entries", JsonBuilder.array(items, items.length)).put("guideCount", hub.faq.getGuideCount()).toString();
+            }
+            case "guide": {          // look something up in the built-in questions
+                FaqEntry[] list = hub.faq.search(r.get("q"), 12);
+                String[] items = new String[list.length];
+                int n = 0;
+                for (int i = 0; i < list.length; i++) {
+                    if (list[i] instanceof model.GuideEntry) {
+                        items[n] = list[i].toJson();
+                        n++;
+                    }
+                }
+                return okJson().putRaw("entries", JsonBuilder.array(items, n)).toString();
+            }
+            case "tickets": {
+                Ticket[] list = hub.tickets.getAll(a);
+                String[] items = new String[list.length];
+                for (int i = 0; i < list.length; i++) {
+                    String name = list[i].getUserId();
+                    try {
+                        name = hub.users.findById(name).getDisplayName();
+                    } catch (exception.NotFoundException e) {
+                        name = "(deleted account)";
+                    }
+                    items[i] = list[i].toJson(name);
+                }
+                return okJson().putRaw("tickets", JsonBuilder.array(items, items.length)).toString();
+            }
+            case "answerticket": {   // with keywords, the answer is also added to the Campus FAQ
+                if (!r.get("keywords").trim().isEmpty()) {
+                    hub.faq.add(a, r.get("keywords"), r.get("answer"));
+                }
+                hub.tickets.answer(a, r.get("id"), r.get("answer"));
+                return ok();
+            }
+            case "deleteticket": {
+                hub.tickets.delete(a, r.get("id"));
+                return ok();
             }
             case "addfaq": {
                 hub.faq.add(a, r.get("keywords"), r.get("answer"));

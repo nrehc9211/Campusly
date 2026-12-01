@@ -44,6 +44,7 @@ public class SessionManager {
         return null;
     }
 
+    /** Logs this session out. */
     public void remove(String token) {
         for (int i = 0; i < count; i++) {
             if (tokens[i].equals(token)) {
@@ -53,6 +54,7 @@ public class SessionManager {
         }
     }
 
+    /** Deletes one element: the later ones move left and the counter goes down. */
     private void removeAt(int idx) {
         for (int i = idx; i < count - 1; i++) {
             tokens[i] = tokens[i + 1];

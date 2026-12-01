@@ -91,6 +91,7 @@ public class IcsReader {
         return "";
     }
 
+    /** The part of a line after the colon. */
     private static String value(String line) {
         return line.substring(line.indexOf(':') + 1).trim();
     }
@@ -125,6 +126,7 @@ public class IcsReader {
         return t.atZone(zone).withZoneSameInstant(MALAYSIA).toLocalDateTime();
     }
 
+    /** Remembers a changed occurrence of a repeating event. */
     private void readOverride(String[] lines, int begin, int end) {
         String r = find(lines, begin, end, "RECURRENCE-ID");
         if (!r.isEmpty() && overrideCount < MAX_OVERRIDES) {
@@ -133,6 +135,7 @@ public class IcsReader {
         }
     }
 
+    /** True if this occurrence was changed and is stored separately. */
     private boolean isOverridden(String uid, LocalDate d) {
         for (int i = 0; i < overrideCount; i++) {
             if (overrides[i].equals(uid + "|" + d)) {
@@ -157,6 +160,7 @@ public class IcsReader {
         return false;
     }
 
+    /** One part of the repeat rule, e.g. FREQ. */
     private static String rule(String rrule, String name) {
         String[] parts = rrule.split(";");
         for (int i = 0; i < parts.length; i++) {
@@ -167,6 +171,7 @@ public class IcsReader {
         return "";
     }
 
+    /** Reads one event and writes out its repeats. */
     private void readEvent(String[] lines, int begin, int end) {
         String startLine = find(lines, begin, end, "DTSTART");
         if (startLine.isEmpty() || find(lines, begin, end, "STATUS").equals("STATUS:CANCELLED")) {

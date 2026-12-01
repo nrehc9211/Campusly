@@ -96,6 +96,7 @@ public class TeamApi extends ApiHandler {
         }
     }
 
+    /** A list of competitions as a JSON array. */
     static String eventsJson(Event[] list) {
         String[] items = new String[list.length];
         for (int i = 0; i < list.length; i++) {
@@ -104,6 +105,7 @@ public class TeamApi extends ApiHandler {
         return JsonBuilder.array(items, items.length);
     }
 
+    /** The competition of a team as JSON, or null if it was deleted. */
     private String eventOf(TeamPost t) {
         try {
             return hub.events.findById(t.getEventId()).toJson();
@@ -112,12 +114,14 @@ public class TeamApi extends ApiHandler {
         }
     }
 
+    /** One team with its competition and the viewer's own request. */
     private String teamJson(TeamPost t, User viewer) {
         String j = with(postJson(t, viewer), "event", eventOf(t));
         JoinRequest mine = hub.teams.findRequest(viewer.getId(), t.getId());
         return with(j, "myRequest", mine == null ? "null" : JsonUtil.quote(mine.getStatus()));
     }
 
+    /** Teams that match the search, and the requests this student sent. */
     private String list(ApiRequest r) throws CampuslyException {
         User u = needUser(r);
         Post[] teams = hub.posts.searchTeams(r.get("q"), r.get("category"));
@@ -145,6 +149,7 @@ public class TeamApi extends ApiHandler {
         return p.toPublicJson(hub.teams.canSeeEmail(viewer, p.getId()));
     }
 
+    /** One team: members, shared free time and, for the host, the open requests. */
     private String detail(ApiRequest r) throws CampuslyException {
         User u = needUser(r);
         Post p = hub.posts.findById(r.get("id"));

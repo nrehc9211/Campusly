@@ -36,9 +36,9 @@ public class AIHelper {
 
     /**
      * AI_PROVIDER in config.txt:
-     *   ilmu   – ILMU (YTL AI Labs, Malaysia), OpenAI format, default model ilmu-mini-v3.3
-     *   openai – any other OpenAI-compatible service (set AI_BASE_URL)
-     *   claude / gemini – kept as options
+     *   ilmu   - ILMU (YTL AI Labs, Malaysia), OpenAI format, default model ilmu-mini-v3.3
+     *   openai - any other OpenAI-compatible service (set AI_BASE_URL)
+     *   claude / gemini - kept as options
      */
     public AIHelper(Config config, ApiKeyManager userKeys) {
         this.userKeys = userKeys;
@@ -94,6 +94,7 @@ public class AIHelper {
         return send(provider, apiKey, model, baseUrl, prompt);
     }
 
+    /** Builds the JSON request, sends it with HttpURLConnection and reads the reply text. Every problem becomes an AIServiceException. */
     private String send(String provider, String apiKey, String model, String baseUrl, String prompt)
             throws AIServiceException {
         boolean openAi = openAiFormat(provider);
@@ -147,7 +148,7 @@ public class AIHelper {
                 } else {
                     why = "AI service error (HTTP " + code + ")";
                 }
-                throw new AIServiceException(why + (msg == null ? "" : " – " + msg));
+                throw new AIServiceException(why + (msg == null ? "" : " \u2013 " + msg));
             }
             // OpenAI format: choices[0].message.content ; Claude / Gemini: the first "text" field
             String text = openAi ? JsonUtil.extractString(response, "content")
@@ -161,6 +162,7 @@ public class AIHelper {
         }
     }
 
+    /** Reads the whole reply as text. */
     private String readAll(InputStream stream) throws IOException {
         if (stream == null) {
             return "";

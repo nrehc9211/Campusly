@@ -142,7 +142,7 @@ const studentNav = [
 ];
 const adminNav = [
   ['admin/overview', 'Overview', 'dash'], ['admin/posts', 'Posts', 'list'], ['admin/users', 'Users', 'user'],
-  ['admin/faq', 'Campus FAQ', 'book'], ['admin/competitions', 'Competitions', 'flag'], ['admin/report', 'Report', 'doc'], ['admin/ailog', 'AI log', 'log']
+  ['admin/faq', 'Campus FAQ', 'book'], ['admin/tickets', 'Tickets', 'flag'], ['admin/competitions', 'Competitions', 'flag'], ['admin/report', 'Report', 'doc'], ['admin/ailog', 'AI log', 'log']
 ];
 
 async function loadMe() {
@@ -165,12 +165,12 @@ async function route() {
     return;
   }
   unmountReact();   // leaving the public React pages
-  ensureHubDisc(); // the same galaxy as the hub, on every logged-in page
-  ensureAppBg();    // Welcome-style starfield behind every logged-in page
+  ensureHubDisc(); // the galaxy on every logged-in page
+  ensureAppBg();    // drifting space behind every logged-in page
   if (publicPages[parts[0]] !== undefined) { location.hash = ME.role === 'ADMIN' ? '#/admin/overview' : '#/dashboard'; return; }
   pageSearch = null;
   if (ME.role === 'ADMIN') {
-    const page = { overview: adminOverview, posts: adminPosts, users: adminUsers, faq: adminFaq, competitions: adminCompetitions, report: adminReport, ailog: adminAiLog }[parts[1]];
+    const page = { overview: adminOverview, posts: adminPosts, users: adminUsers, faq: adminFaq, tickets: adminTickets, competitions: adminCompetitions, report: adminReport, ailog: adminAiLog }[parts[1]];
     if (parts[0] !== 'admin' || !page) { location.hash = '#/admin/overview'; return; }
     setSector('admin'); shell('admin/' + parts[1]); await page();
     return;
@@ -194,7 +194,7 @@ let navSeq = 0, lastPart = null;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Plays one fade and always ends (a hidden tab must never leave the page invisible). */
 function fade(els, frames, ms) {
-  if (REDUCED) return Promise.resolve();
+  if (REDUCED || $('.bh-cover')) return Promise.resolve();   // behind the black hole nobody sees a fade
   const anims = els.filter(Boolean).map(el => el.animate(frames, { duration: ms, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' }));
   return new Promise(done => setTimeout(() => done(() => anims.forEach(a => a.cancel())), ms));
 }
@@ -263,7 +263,7 @@ function keyForm() {
   modal(`<h2>Connect your AI</h2><p class="muted">Paste your own ILMU API key to use every AI feature. You can create one at <a href="https://console.ilmu.ai" target="_blank" rel="noopener">console.ilmu.ai</a>.</p>
     <dl class="key-info"><dt>Base URL</dt><dd>https://api.ilmu.ai/v1</dd><dt>Model</dt><dd>GLM 5.3 (ilmu-glm-5.3-flash)</dd>${AI_LAST4 ? `<dt>Saved key</dt><dd>••••${esc(AI_LAST4)}</dd>` : ''}</dl>
     <form id="keyf"><div class="field"><label for="keyi">API key</label><input id="keyi" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…"></div><div id="merr"></div>
-    <p class="small muted">The key is sent only to the Java server on this computer, saved in user_keys.txt and used to contact ILMU. It is never shown again.</p>
+    <p class="small muted">The key is sent only to the Java server on this computer, saved in config.txt and used to contact ILMU. It is never shown again.</p>
     <div class="actions">${AI_LAST4 ? '<button type="button" class="btn danger" id="keyrm">Remove key</button>' : ''}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="keyok">Test and save</button></div></form>`, (m, close) => {
     $('#keyi', m).focus();
     const done = msg => { close(); drawKeyBtn(); toast(msg); if (/^#\/(assistant|dashboard)/.test(location.hash)) route(); };
@@ -976,7 +976,7 @@ async function pageCalendar(userId) {
   if (calView === 'day' || calView === 'week') j.entries.filter(e => e.overlap && days.includes(e.date)).forEach(e => { if (!ovs.some(o => o.date === e.date && e.overlap.includes(o.title + ' ' + o.start))) ovs.push(e); });
   const oldScroll = $('#cal-grid') ? $('#cal-grid').scrollTop : null;
   main().classList.add('wide');
-  main().innerHTML = `${head(own ? 'Make room for what matters' : 'Availability', own ? 'Calendar' : `${j.ownerName}’s availability`, own ? 'View your Campusly schedule together with your Google Calendar and Spectrum deadlines.' : '', own ? '<button class="btn" id="gcal">Google Calendar</button><button class="btn" id="ics">Import Spectrum (.ics)</button><button class="btn primary" id="add">Add activity</button>' : '<a class="btn" href="#/calendar">← My calendar</a>')}
+  main().innerHTML = `${head(own ? 'Make room for what matters' : 'Availability', own ? 'Calendar' : `${j.ownerName}’s availability`, own ? 'View your Campusly schedule together with your imported Google Calendar and Spectrum deadlines.' : '', own ? '<button class="btn" id="gcal">Import Google (.ics)</button><button class="btn" id="ics">Import Spectrum (.ics)</button><button class="btn primary" id="add">Add activity</button>' : '<a class="btn" href="#/calendar">← My calendar</a>')}
   ${own ? '' : `<div class="info">You can only see when ${esc(j.ownerName)} is busy, not what they are doing (unless they made an activity public).</div>`}
   ${own && ovs.length ? `<div class="overlap-box"><b><i class="ov">!</i> ${ovs.length} overlap${ovs.length === 1 ? '' : 's'} ${calView === 'day' ? 'on this day' : 'this week'}</b>${ovs.map(e => `<div>${DAYS[isoDow(e.date)]} ${fmtDate(e.date)} · <b>${esc(e.title)}</b> ${e.start}–${e.end} — ${esc(e.overlap)}</div>`).join('')}</div>` : ''}
   <div class="cal-layout"><aside class="cal-side">
@@ -1005,12 +1005,11 @@ async function pageCalendar(userId) {
   if (!own) return;
   $('#add').onclick = () => activityForm(null, calDate);
   $('#ics').onclick = icsForm;
-  $('#gcal').onclick = () => googleForm().catch(e => showError(e));
-  autoGoogle();
+  $('#gcal').onclick = googleForm;
   $$('.ev').forEach(el => el.onclick = () => {
     const e = j.entries.find(x => x.id === el.dataset.id && x.date === el.dataset.date);
     const kind = e.type === 'TEAM' ? 'Team event' : e.type === 'CLASS' ? 'Class (from your Spectrum timetable)' : e.type === 'GOOGLE' ? 'Google Calendar event' : 'Personal activity';
-    const why = e.type === 'CLASS' ? 'Change or delete classes on the <a href="#/spectrum" data-close>Spectrum page</a>.' : e.type === 'GOOGLE' ? 'Change this event in Google Calendar, then sync.' : 'Only the team host can edit this event.';
+    const why = e.type === 'CLASS' ? 'Change or delete classes on the <a href="#/spectrum" data-close>Spectrum page</a>.' : e.type === 'GOOGLE' ? 'Change this event in Google Calendar, then export and import it again.' : 'Only the team host can edit this event.';
     modal(`<div class="eyebrow">${kind}</div><h2>${esc(e.title)}</h2><p>${fmtDate(e.date)} · ${e.start}–${e.end}${e.repeat === 'WEEKLY' || e.type === 'CLASS' ? ' · repeats weekly' : ''}</p>
       ${e.overlap ? `<div class="warn"><b>! </b>${esc(e.overlap)}</div>` : ''}
       <p class="small muted">Visibility: ${e.visibility === 'PUBLIC' ? 'Public (others see the title)' : 'Busy only (others see “Busy”)'}</p><div id="merr"></div>
@@ -1021,30 +1020,15 @@ async function pageCalendar(userId) {
     });
   });
 }
-/* ---- Google Calendar (read only): Java downloads the secret iCal address, or reads an exported file ---- */
-let googleTried = 0;
-/** Refreshes a connected Google Calendar in the background, at most every 15 minutes. */
-async function autoGoogle() {
-  if (Date.now() - googleTried < 15 * 60000) return;
-  googleTried = Date.now();
-  try { const g = await api('calendar/google'); if (!g.connected) return; await api('calendar/googlesync', {}); if (location.hash === '#/calendar' && !$('.backdrop')) pageCalendar(); } catch (e) { /* the saved events stay; "Sync now" shows the reason */ }
-}
-async function googleForm() {
-  const g = await api('calendar/google');
-  modal(`<h2>Google Calendar</h2><p class="muted">${g.connected ? `Connected${g.syncedAt ? ' · last sync ' + esc(g.syncedAt.slice(0, 16)) : ''}. It refreshes when you open the Calendar.` : 'Show your Google events here. Campusly can only read them.'}</p>
-    <div class="row" style="flex-wrap:wrap;margin:12px 0"><a class="btn" href="https://calendar.google.com/calendar/u/0/r" target="_blank" rel="noopener">Open Google Calendar ↗</a>${g.connected ? '<button class="btn primary" id="gsync">Sync now</button><button class="btn danger" id="goff">Disconnect</button>' : ''}</div>
-    ${g.connected ? '' : `<form id="gf"><div class="field"><label for="gurl">Secret address in iCal format</label><input id="gurl" name="url" type="password" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></div>
-      <ol class="small muted g-steps"><li>On a computer, open <a href="https://calendar.google.com/calendar/u/0/r/settings" target="_blank" rel="noopener">Google Calendar settings</a>.</li><li>Choose your calendar on the left, under “Settings for my calendars”.</li><li>Scroll to “Integrate calendar” and copy <b>Secret address in iCal format</b>.</li></ol>
-      <p class="small muted">Keep this address private. It is saved only on this computer, in user_calendars.txt.</p><button class="btn primary block">Connect</button></form>`}
-    <details class="g-file"><summary>Or import an exported .ics file once</summary><div class="field" style="margin-top:10px"><input type="file" id="gfile" accept=".ics,text/calendar" aria-label="Google Calendar file"></div></details>
-    <div id="merr"></div><div class="actions"><button class="btn" data-close>Close</button></div>`, (m, close) => {
-    const run = async (btn, text, work, msg) => { const old = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = text; } $('#merr', m).innerHTML = '';
-      try { const r = await work(); googleTried = Date.now(); close(); toast(msg(r)); pageCalendar(); } catch (err) { if (btn) { btn.disabled = false; btn.textContent = old; } showError(err, $('#merr', m)); } };
-    const n = r => `${r.events} Google event${r.events === 1 ? '' : 's'} shown in your Calendar.`;
-    if ($('#gf', m)) $('#gf', m).onsubmit = e => { e.preventDefault(); run($('#gf button', m), 'Connecting…', () => api('calendar/googleconnect', formObj(e.target)), n); };
-    if ($('#gsync', m)) $('#gsync', m).onclick = e => run(e.target, 'Syncing…', () => api('calendar/googlesync', {}), n);
-    if ($('#goff', m)) $('#goff', m).onclick = e => run(e.target, 'Removing…', () => api('calendar/googledisconnect', {}), () => 'Google Calendar disconnected.');
-    $('#gfile', m).onchange = e => { const f = e.target.files[0]; if (f) run(null, '', async () => api('calendar/googleimport', { text: await f.text() }), n); };
+/* ---- Google Calendar: the student exports an .ics file and imports it; Java reads the text ---- */
+function googleForm() {
+  modal(`<h2>Import Google Calendar</h2><p class="muted">Campusly reads a file that you export yourself. Importing again replaces the Google events you imported before.</p>
+    <ol class="small muted g-steps"><li>On a computer, open <a href="https://calendar.google.com/calendar/u/0/r/settings/export" target="_blank" rel="noopener">Google Calendar import &amp; export ↗</a>.</li><li>Press <b>Export</b> and open the .zip file that is downloaded.</li><li>Choose the <b>.ics</b> file of your calendar here.</li></ol>
+    <div class="field"><label for="gfile">Calendar file (.ics)</label><input type="file" id="gfile" accept=".ics,text/calendar"></div><div id="merr"></div>
+    <div class="actions"><button class="btn danger" id="goff">Remove imported events</button><button class="btn" data-close>Close</button></div>`, (m, close) => {
+    const run = async (work, msg) => { try { const r = await work(); close(); toast(msg(r)); pageCalendar(); } catch (err) { showError(err, $('#merr', m)); } };
+    $('#gfile', m).onchange = e => { const f = e.target.files[0]; if (f) run(async () => api('calendar/googleimport', { text: await f.text() }), r => `${r.events} Google event${r.events === 1 ? '' : 's'} shown in your Calendar.`); };
+    $('#goff', m).onclick = () => run(() => api('calendar/googleremove', {}), () => 'Imported Google events removed.');
   });
 }
 /** Upload a Spectrum .ics file. The browser only reads the text; Java (CourseManager) understands it. */
@@ -1319,22 +1303,40 @@ async function sendChat(box, input) {
   input.value = ''; box.insertAdjacentHTML('beforeend', chatBubble({ role: 'USER', text: q }) + '<div class="msg AI" id="typing">…</div>'); box.scrollTop = box.scrollHeight;
   try {
     const r = await api('assistant/ask', { q });
-    $('#typing', box).outerHTML = chatBubble({ role: 'AI', text: r.reply, note: r.note || (r.type ? r.type : '') });
+    $('#typing', box).outerHTML = chatBubble({ role: 'AI', text: r.reply, note: r.note || '' }) + (r.type === 'NoInfoFoundException' ? ticketBtn : '');
+    bindTicket(box, q);
   } catch (e) { $('#typing', box).outerHTML = `<div class="msg AI">${errorHtml(e)}</div>`; }
   box.scrollTop = box.scrollHeight;
+}
+/* question tickets: for questions the assistant cannot answer */
+const ticketBtn = '<button type="button" class="btn small primary ticket-btn">Send a question ticket</button>';
+function bindTicket(el, q, done) { const b = $$('.ticket-btn', el).pop(); if (b && !b.onclick) b.onclick = () => askTicket(q, done); }
+function askTicket(q, done) {
+  modal(`<h2>Send a question ticket</h2><p class="muted">The Admin will answer it. You will see the reply under “My tickets” on the assistant page.</p>
+    <form id="tk"><div class="field"><label for="tk-q">Your question</label><textarea id="tk-q" name="q" maxlength="300">${esc(q)}</textarea></div><div id="terr"></div>
+    <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Send ticket</button></div></form>`, (m, close) => {
+    $('#tk', m).onsubmit = async e => { e.preventDefault(); try { const j = await api('assistant/ticket', { q: $('#tk-q', m).value }); close(); toast('Ticket ' + j.id + ' sent to the Admin.'); if (done) done(); } catch (err) { showError(err, $('#terr', m)); } };
+  });
+}
+async function showTickets() {
+  const j = await api('assistant/tickets');
+  modal(`<h2>My tickets</h2><div class="stack ticket-list">${j.tickets.map(t => `<div class="card"><div class="row between"><b>${esc(t.question)}</b>${badge(t.status)}</div><p class="small muted">${t.id} · sent ${fmtDate(t.created)}</p>${t.answer ? `<p class="ticket-answer">${esc(t.answer)}</p>` : '<p class="small muted">Waiting for the Admin.</p>'}</div>`).join('') || '<p class="muted">You have not sent any tickets yet.</p>'}</div>
+    <div class="actions"><button class="btn" id="tk-new">New ticket</button><button class="btn primary" data-close>Close</button></div>`, (m, close) => { $('#tk-new', m).onclick = () => { close(); askTicket(''); }; });
 }
 async function pageAssistant() {
   $$('.chatpop').forEach(x => x.remove());
   const m = main(); m.classList.add('assist-main');
-  m.innerHTML = `<aside class="assist-side"><div class="row between"><h3>History</h3><button class="link-btn" id="clear">Clear</button></div><div class="assist-list" id="hist"></div></aside>
+  m.innerHTML = `<aside class="assist-side"><div class="row between"><h3>History</h3><button class="link-btn" id="clear">Clear</button></div><div class="assist-list" id="hist"></div>${ME.role === 'ADMIN' ? '' : '<button type="button" class="btn small" id="my-tickets">My tickets</button>'}</aside>
   <section class="assist-stage"><div class="assist-talk"><div class="assist-figure planet" id="figure" data-color="#FF5A1F"></div><div class="speech-box"><div class="speech" id="speech" aria-live="polite" tabindex="0">${GREETING}</div></div></div>
     <form class="assist-input" id="ask"><input id="q" placeholder="Type your message…" maxlength="300" autocomplete="off" aria-label="Your message"><button class="btn primary">Send</button></form>
-    <p class="small muted assist-note">${AI_ON ? 'Answers come only from Campusly’s own data.' : 'AI key not set – answers show the saved information directly.'} Emails, student IDs and other people’s deadlines are never shared.</p></section>`;
+    <p class="small muted assist-note">${AI_ON ? 'Answers come from the UM and hackathon FAQ first. General AI answers are marked.' : 'AI key not set – Campusly shows its saved answers directly.'} Emails, student IDs and other people’s deadlines are never shared.</p></section>`;
   const speech = $('#speech'), input = $('#q'), figure = $('#figure');
   let pairs = [], busy = false;
   addPlanets([figure]);
   const say = html => { speech.innerHTML = html; speech.scrollTop = 0; };
   const answer = p => (p.note ? `<span class="note">${esc(p.note)}</span>` : '') + esc(p.a).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const cannot = p => ME.role === 'ADMIN' ? '' : `<div class="ticket-row">${p.ticket ? ticketBtn : '<button type="button" class="link-btn small ticket-btn">Not what you need? Send a question ticket</button>'}</div>`;
+  if ($('#my-tickets')) $('#my-tickets').onclick = () => showTickets().catch(showError);
   const draw = on => {
     $('#hist', m).innerHTML = pairs.map((p, i) => `<button type="button" data-i="${i}" class="${i === on ? 'on' : ''}"><span>${esc(p.a)}</span><b>${esc(p.q)}</b></button>`).reverse().join('') || `<p class="small muted">${GREETING}</p>`;
     $$('#hist button', m).forEach(b => b.onclick = () => { if (busy) return; const i = Number(b.dataset.i); say(`<span class="asked">${esc(pairs[i].q)}</span>${answer(pairs[i])}`); draw(i); });
@@ -1349,8 +1351,8 @@ async function pageAssistant() {
     const q = input.value.trim(); if (!q || busy) return;
     busy = true; input.value = ''; figure.classList.add('thinking'); say('<span class="dots"><i></i><i></i><i></i></span>');
     try {
-      const r = await api('assistant/ask', { q }), p = { q, a: r.reply, note: r.note || r.type || '' };
-      pairs.push(p); say(answer(p)); if (m.isConnected) draw(pairs.length - 1);
+      const r = await api('assistant/ask', { q }), p = { q, a: r.reply, note: r.note || '', ticket: r.type === 'NoInfoFoundException' };
+      pairs.push(p); say(answer(p) + cannot(p)); bindTicket(speech, q); if (m.isConnected) draw(pairs.length - 1);
     } catch (err) { say(errorHtml(err)); input.value = q; }
     busy = false; figure.classList.remove('thinking');
   };
@@ -1439,13 +1441,29 @@ async function adminUsers() {
 }
 async function adminFaq() {
   const j = await api('admin/faq');
-  main().innerHTML = `${head('Admin', 'Campus FAQ', 'The campus assistant answers only from these entries.', '<button class="btn primary" id="add">Add entry</button>')}<div id="err"></div>
+  main().innerHTML = `${head('Admin', 'Campus FAQ', `Your own entries come first; the assistant also searches ${j.guideCount || 0} built-in UM and hackathon questions.`, '<button class="btn primary" id="add">Add entry</button>')}<div id="err"></div>
   <div class="stack">${j.entries.map((e, i) => `<div class="card"><div class="row between"><div>${tags(e.keywords)}${e.sample ? '<span class="badge applicant">Sample – replace with official UM text</span>' : ''}</div><button class="btn small danger" data-del="${i + 1}">Delete</button></div><p style="margin-top:8px">${esc(e.answer)}</p></div>`).join('')}</div>`;
+  $('#main').insertAdjacentHTML('beforeend', `<h2 style="margin:28px 0 12px">Built-in questions</h2><form id="gs" class="team-bar"><div class="field"><input id="gq" placeholder="Search the built-in questions…" aria-label="Search the built-in questions"></div><button class="btn">Search</button></form><div id="gl" class="stack"></div>`);
+  $('#gs').onsubmit = async e => { e.preventDefault(); try { const g = await api('admin/guide?q=' + encodeURIComponent($('#gq').value)); $('#gl').innerHTML = g.entries.map(x => `<div class="card"><b>Q${x.number}. ${esc(x.question)}</b><p class="ticket-answer">${esc(x.answer)}</p></div>`).join('') || '<p class="muted">No built-in question matches.</p>'; } catch (err) { showError(err, $('#err')); } };
   $('#add').onclick = () => modal(`<h2>Add FAQ entry</h2><form id="ff"><div class="field"><label>Keywords (comma separated)</label><input name="keywords" placeholder="scholarship, biasiswa"></div>
       <div class="field"><label>Answer (copied from an official UM page)</label><textarea name="answer"></textarea></div><div id="merr"></div><div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Add entry</button></div></form>`, (m, close) => {
     $('#ff', m).onsubmit = async e => { e.preventDefault(); try { await api('admin/addfaq', formObj(e.target)); close(); toast('Entry added.'); route(); } catch (err) { showError(err, $('#merr', m)); } };
   });
   $$('[data-del]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete this entry?', 'The assistant will no longer use it.', 'Delete', true)) { try { await api('admin/deletefaq', { number: b.dataset.del }); route(); } catch (e) { showError(e, $('#err')); } } });
+}
+async function adminTickets() {
+  const j = await api('admin/tickets');
+  const open = j.tickets.filter(t => t.status === 'OPEN'), done = j.tickets.filter(t => t.status !== 'OPEN');
+  const card = t => `<div class="card"><div class="row between"><b>${esc(t.question)}</b>${badge(t.status)}</div><p class="small muted">${t.id} · ${esc(t.from)} · ${fmtDate(t.created)}</p>${t.answer ? `<p class="ticket-answer">${esc(t.answer)}</p>` : ''}
+    <div class="row"><button class="btn small primary" data-ans="${t.id}">${t.answer ? 'Change answer' : 'Answer'}</button><button class="btn small danger" data-del="${t.id}">Delete</button></div></div>`;
+  main().innerHTML = `${head('Admin', 'Question tickets', 'Questions the campus assistant could not answer.')}<div id="err"></div>
+    <h2>Open · ${open.length}</h2><div class="stack" style="margin:12px 0 28px">${open.map(card).join('') || '<p class="muted">No open tickets.</p>'}</div>
+    <h2>Answered · ${done.length}</h2><div class="stack" style="margin-top:12px">${done.map(card).join('') || '<p class="muted">No answered tickets.</p>'}</div>`;
+  $$('[data-ans]').forEach(b => b.onclick = () => { const t = j.tickets.find(x => x.id === b.dataset.ans); modal(`<h2>Answer ${t.id}</h2><p>${esc(t.question)}</p><form id="af"><div class="field"><label for="af-a">Answer</label><textarea id="af-a" name="answer" maxlength="1000">${esc(t.answer)}</textarea></div>
+    <div class="field"><label for="af-k">Add to Campus FAQ? Keywords, comma separated (optional)</label><input id="af-k" name="keywords" placeholder="Leave empty to answer only this student"></div><div id="merr"></div><div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Send answer</button></div></form>`, (m, close) => {
+    $('#af', m).onsubmit = async e => { e.preventDefault(); try { await api('admin/answerticket', { id: t.id, ...formObj(e.target) }); close(); toast('Answer sent.'); route(); } catch (err) { showError(err, $('#merr', m)); } };
+  }); });
+  $$('[data-del]').forEach(b => b.onclick = async () => { if (await confirmBox('Delete this ticket?', 'The student will no longer see it.', 'Delete', true)) { try { await api('admin/deleteticket', { id: b.dataset.del }); route(); } catch (e) { showError(e, $('#err')); } } });
 }
 async function adminCompetitions() {
   const j = await api('admin/events');

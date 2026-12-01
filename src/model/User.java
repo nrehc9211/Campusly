@@ -57,10 +57,12 @@ public abstract class User {
     /** Student: name, student ID, skills and availability are needed to use teams. Admin: always true. */
     public abstract boolean isProfileComplete();
 
+    /** True if the password is right. */
     public boolean checkPassword(String attempt) {
         return password.equals(attempt);
     }
 
+    /** One line of the txt file (the opposite of load). */
     public String toFileLine() {
         return TextUtil.join(getRole(), userId, studentId, name, email, password, university, faculty,
             courseYear, skills, availability, experience, honours);
@@ -140,6 +142,7 @@ public abstract class User {
     public String getExperience() { return experience; }
     public String getHonours() { return honours; }
 
+    /** Replaces the profile after UserManager checked it. */
     public void setProfile(String studentId, String name, String university, String faculty, String courseYear,
                            String skills, String availability, String experience, String honours) {
         this.studentId = studentId;

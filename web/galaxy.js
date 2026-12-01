@@ -325,11 +325,6 @@ const Galaxy = (() => {
 
     if (!hub) { hits = []; requestAnimationFrame(render); return; }
 
-    [110, 215, 325].forEach((r, idx) => {
-      ctx.strokeStyle = idx === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.08)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.ellipse(cx, cy, r, r * tilt, 0, 0, Math.PI * 2); ctx.stroke();
-    });
-
     const narrow = W < 900, spread = W < 760 ? 1.3 : 1;   // narrow screens: wider spread, labels under the portals
     const nodes = DESTINATIONS.map(d => ({
       ...d, x: Math.max(52, Math.min(W - 52, cx + d.rx * W * spread)), y: cy + d.ry * H + d.elevation + Math.sin(time * 1.8 + d.rx * 10) * 4, isCurrent: act && act.id === d.id
@@ -375,10 +370,11 @@ const Galaxy = (() => {
       ctx.font = `${node.isCurrent ? 'bold ' : ''}10px ui-monospace, Menlo, Consolas, monospace`;
       ctx.fillStyle = node.isCurrent ? node.accent : 'rgba(255,255,255,0.9)';
       const label = node.isCurrent && !narrow ? node.code : node.name.toUpperCase();
-      ctx.textAlign = narrow ? 'center' : 'left';
+      const onLeft = !narrow && node.rx > 0.3;       // keeps the label away from the assistant planet
+      ctx.textAlign = narrow ? 'center' : onLeft ? 'right' : 'left';
       const half = ctx.measureText(label).width / 2 + 6;
       if (narrow) ctx.fillText(label, Math.max(half, Math.min(W - half, node.x)), node.y + 38 * scale);
-      else ctx.fillText(label, node.x + (node.id === 'ai' ? 36 : 24) * scale, node.y + 4);
+      else ctx.fillText(label, node.x + (onLeft ? -28 : node.id === 'ai' ? 36 : 24) * scale, node.y + 4);
       ctx.textAlign = 'left';
     });
     hits = hitList;

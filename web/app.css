@@ -426,10 +426,6 @@ pre.out { white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; li
 
 /* ================= PDF review changes (2026-11-30) ================= */
 /* hub: Welcome galaxy, darker edges, red attendance reminder */
-#hub-disc { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
-body.hub-disc-on:not(.space) #hub-disc { display: block; }
-#hub-disc > div { transform: translateY(5.5%); }
-#hub-disc::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 62% 66% at 50% 55%, transparent 35%, rgba(2, 2, 8, .6) 72%, #020208 100%); }
 .hub-main::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 80% at 50% 55%, transparent 55%, rgba(2, 2, 8, .55) 100%); z-index: -1; }
 .brief .ln.low { color: #FF8A95; }
 .brief .ln.low b { color: #FF3347; }
@@ -525,7 +521,6 @@ body.hub-disc-on:not(.space) #hub-disc { display: block; }
 .fab-planet { position: absolute; inset: 0; filter: drop-shadow(0 0 14px rgba(255, 96, 32, .65)); }
 .fab-planet:empty { inset: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FFB199, #FF5A1F 55%, #7A1F00); }
 /* text pages: the galaxy stays visible but calmer behind the text */
-body:not(:has(.hub-main)) #hub-disc::after { background: radial-gradient(ellipse 80% 80% at 50% 50%, rgba(3, 4, 14, .28), rgba(2, 2, 8, .72)); }
 .brief h4 em { font-style: normal; color: #FFB38A; }
 @media (max-width: 720px) { .fab { width: 66px; height: 66px; right: 10px; } }
 @media (max-width: 480px) { .pov, .brand .dot { display: none; } .brand { gap: 0; } }
@@ -599,3 +594,14 @@ body { --talk-y: calc(54.7vh - 40px); }   /* the centre of the galaxy is at 54.7
 .course-card.low-att { border-color: #FF4D5E; background: linear-gradient(160deg, rgba(150, 18, 38, .62), rgba(70, 8, 24, .72)); box-shadow: 0 0 30px rgba(255, 60, 80, .25); }
 .course-card.low-att .eyebrow, .course-card.low-att .link-btn { color: #FFD0D5 !important; }
 .course-card.low-att .att span { color: #fff; } .course-card.low-att .muted { color: rgba(255, 255, 255, .78); }
+
+/* question tickets */
+.ticket-row { margin-top: 16px; } .ticket-answer { margin-top: 8px; white-space: pre-line; } .ticket-list { max-height: 50vh; overflow-y: auto; }
+.assist-side #my-tickets { margin-top: 12px; align-self: stretch; flex: none; }
+
+/* the galaxy behind the hub and every page after login: it turns like the one on the Welcome page */
+#hub-disc { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
+body.hub-disc-on:not(.space) #hub-disc { display: block; }
+#hub-disc > div { transform: translateY(5.5%); }
+#hub-disc::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 62% 66% at 50% 55%, transparent 35%, rgba(2, 2, 8, .6) 72%, #020208 100%); }
+body:not(:has(.hub-main)) #hub-disc::after { background: radial-gradient(ellipse 80% 80% at 50% 50%, rgba(3, 4, 14, .28), rgba(2, 2, 8, .72)); }

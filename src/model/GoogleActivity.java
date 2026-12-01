@@ -1,8 +1,8 @@
 package model;
 
 /**
- * An event copied from the student's Google Calendar (type GOOGLE in calendar.txt).
- * Every sync replaces all of them, so they can only be changed in Google Calendar.
+ * An event imported from the student's Google Calendar .ics file (type GOOGLE in calendar.txt).
+ * Every import replaces all of them, so they can only be changed in Google Calendar.
  * Other people only ever see "Busy".
  */
 public class GoogleActivity extends CalendarEntry {
