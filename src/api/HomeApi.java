@@ -77,7 +77,7 @@ public class HomeApi extends ApiHandler {
                 .put("type", "NoInfoFoundException").toString();
         }
         hub.chat.add(u.getId(), "USER", q.trim());
-        hub.chat.add(u.getId(), "AI", res.getText());
+        hub.chat.add(u.getId(), "AI", res.getText(), res.getNote());
         return okJson().put("reply", res.getText()).put("fromAI", res.isFromAI()).put("note", res.getNote()).toString();
     }
 

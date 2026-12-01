@@ -232,6 +232,19 @@ public class BackendTest {
         check("guide: Chinese library", hub.faq.search("\u56fe\u4e66\u9986\u53ef\u4ee5\u501f\u51e0\u672c\u4e66", 3).length > 0);
         check("admin entry comes first", hub.faq.search("what is the fop deadline", 3)[0].getSource().equals("Campus FAQ"));
         check("answer without AI", hub.assistant.ask(ali, "How many books can I borrow from the library?").getText().length() > 20);
+        model.FaqEntry[] sent = { new model.GuideEntry(196, "Library", "How many books?", "20 items") };
+        check("answer names its source", ai.CampusAssistant.quotedNumbers("From [Q196]", sent).equals("196") && ai.CampusAssistant.quotedNumbers("From [Q19] [Q999]", sent).isEmpty());
+        check("AI second thoughts removed", ai.CampusAssistant.withoutLead("hmm, it comes from [Q196]:\n\n20 items", sent).equals("20 items"));
+        check("normal list kept", ai.CampusAssistant.withoutLead("You can do this:\n- read", sent).startsWith("You can"));
+        model.FaqEntry[] lib = hub.faq.search("How many books can I borrow?", 6);
+        model.FaqEntry books = null;
+        for (int i = 0; i < lib.length; i++) {
+            books = lib[i].getSource().equals("Q196") ? lib[i] : books;
+        }
+        String said = "As an undergraduate student, you can borrow up to **20 items for 30 days** from the UM Library. If you're a final year undergraduate, it's 25 items; Master's and PhD students can borrow 30 items. Note that some collections like Academic Reserve have shorter loans (1 item for 7 days).";
+        check("Java finds the source of an answer", books != null && ai.CampusAssistant.matches(said, books));
+        check("a changed number is not a match", books != null && !ai.CampusAssistant.matches(said.replace("20 items", "40 items"), books));
+        check("a greeting is not a match", books != null && !ai.CampusAssistant.matches("Hi! I'm Campusly, your Universiti Malaya assistant. How can I help you today?", books));
         expect("UM fact that is not saved", NoInfoFoundException.class, () -> hub.assistant.ask(ali, "what time does the cafeteria in block Z close"));
         check("hackathon = FOP: team size", hub.faq.search("hackathon team size", 1)[0].getSource().equals("Q294"));
         check("hackathon = FOP: prize", hub.faq.search("what is the hackathon prize", 1)[0].getSource().equals("Campus FAQ"));
@@ -292,6 +305,7 @@ public class BackendTest {
         System.out.println("== chat history ==");
         hub.chat.add(ali.getId(), "USER", "hello");
         hub.chat.add(ali.getId(), "AI", "hi Ali");
+        hub.chat.add(ali.getId(), "AI", "general hi", "General answer");
         check("history saved", hub.chat.getFor(ali.getId(), 10).length >= 2 && hub.chat.getFor(mei.getId(), 10).length == 0);
 
         System.out.println("== admin ==");
@@ -309,6 +323,9 @@ public class BackendTest {
         check("calendar kept (weekly gym)", again.availability.busyGrid(tan.getId(), week)[2][20]);
         check("event kept", again.events.findById(jam.getId()).getName().equals("Java Jam"));
         check("photo name kept", ((LostFoundPost) again.posts.findById(um.getId())).getPhoto().equals(um.getPhoto()));
+        model.ChatMessage[] kept = again.chat.getFor(ali.getId(), 10);
+        check("answer note kept", kept.length > 1 && kept[kept.length - 1].toJson().contains("General answer"));
+        check("no note on other answers", kept.length > 1 && !kept[kept.length - 2].toJson().contains("General answer"));
         check("chat kept", again.chat.getFor(ali.getId(), 10).length >= 2);
 
         System.out.println("\nRESULT: " + pass + " passed, " + fail + " failed");

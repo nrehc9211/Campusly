@@ -181,9 +181,10 @@ public class CampusAssistant {
         StringBuilder sb = new StringBuilder(PromptGuard.SYSTEM_PREFIX);
         sb.append("Today is ").append(TextUtil.today()).append(". Answer in the same language as the question.\n")
             .append("Start your reply with exactly one tag:\n")
-            .append("[FAQ 12,15] if the information below answers the question (write the Q numbers you used; write [FAQ] if it has no number). Follow that information and do not change any date, number or rule.\n")
-            .append("[GENERAL] if the information does not answer it but ordinary general knowledge does, e.g. greetings, study tips, programming, writing, time management. Answer it helpfully.\n")
+            .append("[FAQ 12,15] if any information below answers the question, even in your own words (write the Q numbers you used; write [FAQ] if it has no number). Follow that information and do not change any date, number or rule.\n")
+            .append("[GENERAL] only if nothing below answers it but ordinary general knowledge does, e.g. greetings, study tips, programming, writing, time management. Answer it helpfully.\n")
             .append("[TICKET] only if it needs a Universiti Malaya fact (date, fee, rule, place, contact, person) that is not in the information, or private data about a person. Write nothing after this tag.\n")
+            .append("Decide on the tag before you write. After it write only the final answer, without Q numbers, second thoughts or corrections.\n")
             .append("\"The hackathon\" means the WIX1002 FOP Hackathon of ILMU / YTL AI Labs, unless the student names UMHackathon (a different event).\n")
             .append("Try to answer as many questions as you can, but never guess Universiti Malaya facts, teams or items.\n\nInformation:\n").append(own);
         for (int i = 0; i < found.length; i++) {
@@ -207,11 +208,72 @@ public class CampusAssistant {
         if (tag.startsWith("TICKET") || reply.isEmpty()) {
             throw new NoInfoFoundException(NO_ANSWER);
         }
+        String quoted = quotedNumbers(reply, found);
+        reply = withoutLead(reply, found);
         AILogger.log(user.getId(), "CAMPUS_ASSISTANT", reply);
-        if (tag.startsWith("FAQ")) {
-            return new AIResult(reply, true, sources(tag, found, own));
+        String note = tag.startsWith("FAQ") ? sources(tag, found, own) : GENERAL;
+        if (note.equals(GENERAL) && !quoted.isEmpty()) {        // wrong tag, but the answer itself names its source
+            note = sources("FAQ " + quoted, found, own);
         }
-        return new AIResult(reply, true, GENERAL);
+        if (note.equals(GENERAL)) {                              // the AI named no source: Java compares the texts itself
+            for (int i = 0; i < found.length && note.equals(GENERAL); i++) {
+                if (matches(reply, found[i])) {
+                    note = "Matches the FAQ: " + found[i].getSource() + ".";
+                }
+            }
+        }
+        return new AIResult(reply, true, note);
+    }
+
+    /**
+     * True if the answer repeats this saved entry: every number in the answer is also in the entry, and
+     * half of its longer words are too (80% if the answer has fewer than two numbers).
+     */
+    public static boolean matches(String reply, FaqEntry entry) {
+        String saved = " " + String.join(" ", entry.getPromptText().toLowerCase().split("[^a-z0-9]+")) + " ";
+        String[] words = reply.toLowerCase().split("[^a-z0-9]+");
+        int numbers = 0, total = 0, same = 0;
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i];
+            if (w.matches("[0-9]+")) {
+                if (!saved.contains(" " + w + " ")) {
+                    return false;                                // another number: not the saved answer
+                }
+                numbers++;
+            } else if (w.length() >= 4) {
+                total++;
+                if (saved.contains(" " + w)) {
+                    same++;
+                }
+            }
+        }
+        return total >= 5 && same * 100 >= total * (numbers >= 2 ? 50 : 80);
+    }
+
+    /** The Q numbers written in the answer as [Q196] or [FAQ 196]. Numbers that were not sent to the AI are ignored. */
+    public static String quotedNumbers(String reply, FaqEntry[] found) {
+        String list = "";
+        for (int i = 0; i < found.length; i++) {
+            if (found[i].getSource().startsWith("Q")) {
+                String n = found[i].getSource().substring(1);
+                if (reply.contains("[Q" + n + "]") || reply.contains("[FAQ " + n + "]")) {
+                    list += (list.isEmpty() ? "" : ",") + n;
+                }
+            }
+        }
+        return list;
+    }
+
+    /** Drops a first line like "hmm, actually the answer comes from [Q196]:" which only names the source. */
+    public static String withoutLead(String reply, FaqEntry[] found) {
+        int end = reply.indexOf('\n');
+        if (end < 0) {
+            return reply;
+        }
+        String first = reply.substring(0, end).trim();
+        String rest = reply.substring(end).trim();
+        boolean lead = first.length() <= 120 && first.endsWith(":") && !quotedNumbers(first, found).isEmpty();
+        return lead && !rest.isEmpty() ? rest : reply;
     }
 
     /** The note under an answer that says which questions it came from. */

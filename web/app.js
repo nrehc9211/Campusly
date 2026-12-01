@@ -1343,7 +1343,7 @@ async function pageAssistant() {
   };
   const load = async () => {
     const j = await api('assistant/history'); pairs = [];
-    j.messages.forEach(x => { if (x.role === 'USER') pairs.push({ q: x.text, a: '' }); else if (pairs.length) pairs[pairs.length - 1].a = x.text; });
+    j.messages.forEach(x => { if (x.role === 'USER') pairs.push({ q: x.text, a: '' }); else if (pairs.length) { pairs[pairs.length - 1].a = x.text; pairs[pairs.length - 1].note = x.note; } });
     if (m.isConnected) draw(-1);
   };
   $('#ask').onsubmit = async e => {

@@ -596,7 +596,7 @@ body { --talk-y: calc(54.7vh - 40px); }   /* the centre of the galaxy is at 54.7
 .course-card.low-att .att span { color: #fff; } .course-card.low-att .muted { color: rgba(255, 255, 255, .78); }
 
 /* question tickets */
-.ticket-row { margin-top: 16px; } .ticket-answer { margin-top: 8px; white-space: pre-line; } .ticket-list { max-height: 50vh; overflow-y: auto; }
+.ticket-row { margin-top: 16px; } .speech .ticket-row .link-btn { color: #7A3FC4; } .ticket-answer { margin-top: 8px; white-space: pre-line; } .ticket-list { max-height: 50vh; overflow-y: auto; }
 .assist-side #my-tickets { margin-top: 12px; align-self: stretch; flex: none; }
 
 /* the galaxy behind the hub and every page after login: it turns like the one on the Welcome page */
