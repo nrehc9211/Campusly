@@ -182,6 +182,7 @@ async function route() {
     spectrum: pageSpectrum, planner: pagePlanner, calendar: () => pageCalendar(parts[1]), resume: pageResume,
     assistant: pageAssistant, profile: pageProfile
   };
+  if (parts[0] !== 'profile') HOST_NEXT = false;
   const fn = pages[parts[0]];
   if (!fn) { location.hash = '#/dashboard'; return; }
   const navKey = { team: 'teams', planner: 'spectrum', profile: 'profile' }[parts[0]] || parts[0];
@@ -432,13 +433,24 @@ function pageDashboardHero() {
 }
 
 /* ================= teammate finder ================= */
+let ASK_PROFILE = false, HOST_NEXT = false;   // show the profile popup / open "Host a team" after the profile is saved
+/** What is still empty. Java decides if the profile is complete; this only names the fields for the student. */
+const missingProfile = () => [['name', 'Full name'], ['studentId', 'Student ID'], ['skills', 'Skills'], ['availability', 'Availability']].filter(([k]) => !String(ME[k] || '').trim()).map(([, label]) => label);
+function askProfile() {
+  modal(`<h2>Complete your profile first</h2><p class="muted">Teammates need to see who you are before you can host a team. Still missing:</p>
+    <div class="chips" style="margin:14px 0">${missingProfile().map(f => `<span class="badge">${f}</span>`).join('')}</div>
+    <div class="actions"><button class="btn" data-close>Later</button><button class="btn primary" id="go-profile">Complete profile →</button></div>`,
+    (m, close) => { $('#go-profile', m).onclick = () => { HOST_NEXT = true; close(); location.hash = '#/profile'; }; });
+}
 async function pageTeams() {
-  main().innerHTML = `${head('', 'Find the people. Build the possibility.', 'Join a competition team or bring your own idea to life.', `<a class="btn primary" href="#/teams/host">+ Host a team</a>`)}
+  main().innerHTML = `${head('', 'Find the people. Build the possibility.', 'Join a competition team or bring your own idea to life.', `<a class="btn primary" id="host-btn" href="#/teams/host">+ Host a team</a>`)}
   <div class="card soft row between"><div><h3>Your skills could be someone’s missing piece.</h3><p class="muted">Java ranks the open teams for you; the AI explains why.</p></div><button class="btn primary" id="fit-btn">Find my fit →</button></div>
   <div id="fit-out"></div>
   <div class="team-bar"><div class="field"><input id="q" placeholder="Search competitions or skills…" aria-label="Search teams"></div><div class="field"><select id="cat" aria-label="Category"><option>All</option></select></div><button class="btn" id="go">Search</button><div id="reqs" class="team-reqs"></div></div>
   <div id="list" class="team-sky"></div>`;
   main().classList.add('wide');
+  $('#host-btn').onclick = e => { if (!ME.profileComplete) { e.preventDefault(); askProfile(); } };
+  if (ASK_PROFILE) { ASK_PROFILE = false; askProfile(); }
   const cats = await api('teams/categories');
   $('#cat').innerHTML = '<option>All</option>' + cats.categories.map(c => `<option>${esc(c)}</option>`).join('');
   const load = async () => {
@@ -483,10 +495,8 @@ function drawTeams(teams) {
 
 async function pageHostTeam() {
   if (!ME.profileComplete) {
-    main().innerHTML = '';
-    modal(`<h2>Complete your profile first</h2><p class="muted">Teammates need to see your name, student ID, skills and availability.</p><div class="actions"><button class="btn" data-close>Later</button><a class="btn primary" href="#/profile" id="go">Complete profile</a></div>`,
-      (m, close) => { $('#go', m).onclick = close; });
-    location.hash = '#/teams'; return;
+    ASK_PROFILE = true;             // changing the page closes popups, so the Teams page opens it
+    location.replace('#/teams'); return;
   }
   const [cats, evs] = await Promise.all([api('teams/categories'), api('events/upcoming')]);
   main().innerHTML = `${head('', 'Make room for your next teammate.', 'Share the competition, the idea, and who you’re looking for.', '<a class="btn" href="#/teams">← Back to teams</a>')}
@@ -1383,7 +1393,7 @@ async function pageProfile() {
       <div class="card"><h3>Make yourself comfortable</h3><p class="small muted">Your student ID is never shown to other students. Your email is only shown to people in your teams.</p><button class="btn danger" id="lo">Log out</button></div></div></div>`;
   $('#f').onsubmit = async e => {
     e.preventDefault();
-    try { await api('profile/save', formObj(e.target)); await loadMe(); toast('Profile saved.'); route(); } catch (err) { showError(err, $('#err')); }
+    try { await api('profile/save', formObj(e.target)); await loadMe(); if (HOST_NEXT && ME.profileComplete) { toast('Profile saved. Now host your team!'); location.hash = '#/teams/host'; return; } toast(ME.profileComplete ? 'Profile saved.' : 'Profile saved. Still missing: ' + missingProfile().join(', ') + '.'); route(); } catch (err) { showError(err, $('#err')); }
   };
   $('#pw').onsubmit = async e => {
     e.preventDefault();
