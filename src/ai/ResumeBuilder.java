@@ -23,7 +23,7 @@ public class ResumeBuilder {
 
     /** bullet = the text to improve; context = e.g. "Software intern at Grab" (only to pick the right verb). */
     public AIResult polish(Student s, String bullet, String context)
-            throws InvalidInputException, AILimitExceededException {
+            throws InvalidInputException, AILimitExceededException, exception.SaveFailedException {
         guard.checkText("Bullet point", bullet);                    // empty, too long, banned words
         String ctx = context == null ? "" : context.trim();
         if (ctx.length() > 120) {

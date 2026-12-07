@@ -33,7 +33,8 @@ public class ApiKeyManager {
         }
     }
 
-    /** Writes config.txt again: every other line stays as it is, the key lines come last. */
+    /** Writes config.txt again: every other line stays as it is, the key lines come last.
+     *  Kept exception-free on save failure (printed) so key saving stays usable. */
     private void save() {
         String[] old = FileManager.readAllLines(FileManager.CONFIG_FILE);
         String[] lines = new String[old.length + keyCount];
@@ -48,7 +49,11 @@ public class ApiKeyManager {
             lines[n] = PREFIX + userIds[i] + "=" + keys[i];
             n++;
         }
-        FileManager.writeLines(FileManager.CONFIG_FILE, lines, n);
+        try {
+            FileManager.writeLines(FileManager.CONFIG_FILE, lines, n);
+        } catch (exception.SaveFailedException e) {
+            System.out.println("[ApiKeyManager] " + e.getMessage());
+        }
     }
 
     /** Position in the array found with a loop, or -1. */

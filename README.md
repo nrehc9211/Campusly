@@ -69,7 +69,7 @@ account only (model `ilmu-glm-5.3-flash`). The page sees only the last 4 charact
 ## Where each requirement is
 | Requirement | Where |
 |---|---|
-| Java backend, at least 10 classes | `src/`: 97 classes in 8 packages |
+| Java backend, at least 10 classes | `src/`: 98 classes in 8 packages |
 | GUI connected to the backend | `web/` calls `app.HttpApiServer`, see [Architecture](#architecture) |
 | Text menu with `Scanner`, a menu for every role | `src/console`: `WelcomeMenu`, `StudentMenu`, `AdminMenu` and submenus |
 | Plain arrays with a separate `int` counter, no Collections | every class in `src/manager`, e.g. `UserManager`: `User[] users`, `int userCount` |
@@ -104,9 +104,12 @@ The text menu has all of this except photos, the Word file, key entry and Google
 
 ## Main business rules
 - One account per email, confirmed with a 6-digit code (simulated email). Three wrong passwords lock an account until the Admin unlocks it (kept after a restart).
+- After sign-up the student goes straight to the main screen. Until the profile is complete, a **Complete profile** button at the top right shows how much is done.
 - A complete profile (name, student ID, skills, availability) is needed to host or join a team.
+- A deleted account's user ID is never given to a new account (`retired_ids.txt`), so nobody can see an old account's private data.
+- When a txt file cannot be written, nothing is half saved: `SaveFailedException` is shown and Java reads the files again.
 - Nobody can join their own, a full or a closed team, or send a second request. Only the host accepts, rejects and confirms.
-- Students change only their own posts; the Admin can delete any post. Prices must be above RM 0. Photos: JPG or PNG, at most 5 MB.
+- Students change only their own posts; the Admin can delete any post. Prices must be a number above RM 0 and at most RM 100000 (an invalid price changes nothing in the post). Photos: JPG or PNG, at most 5 MB.
 - Every course has 13 classes; attendance below 80% is a warning. Two classes of one student cannot overlap.
 - Other people see a calendar entry only as "Busy", unless it is public. Student IDs are never shown to other students.
 - At most 5 open question tickets per student, and the same open question only once. AI input: 1 to 300 characters, no blocked words.
@@ -140,6 +143,7 @@ All extend `CampuslyException`. The website shows them in red and the text menu 
 | `ArrayFullException` | add more than 100 Campus FAQ entries (done in `BackendTest`) |
 | `AIServiceException` | ask without a key or without internet: caught, a fallback appears |
 | `AILimitExceededException` | set `AI_DAILY_LIMIT=1` and use the AI twice |
+| `SaveFailedException` | make `data/courses.txt` read-only, then change an attendance: the error appears, Java reloads the files and the old number stays |
 
 ## Architecture
 ```
@@ -157,7 +161,7 @@ The server uses only the JDK (`com.sun.net.httpserver`). Errors go to the page a
 | `ai` (7) | `AIHelper`, `PromptGuard`, `AILogger`, `CampusAssistant`, `ResumeBuilder`, `StudyPlanner`, `TeamFitAssistant` |
 | `api` (9) | `ApiHandler` → `AuthApi`, `TeamApi`, `PostApi`, `StudyApi`, `HomeApi`, `AdminApi`; `ApiRequest`, `SessionManager` |
 | `console` (11) | `TextMenu` → `WelcomeMenu`, `StudentMenu`, `TeamMenu`, `PostMenu`, `CourseMenu`, `CalendarMenu`, `ResumeMenu`, `ProfileMenu`, `AdminMenu`; `Console` |
-| `exception` (12) | `CampuslyException` and the 11 exceptions above |
+| `exception` (13) | `CampuslyException` and the 12 exceptions above |
 | `util` (6) | `FileManager`, `TextUtil`, `Config`, `JsonUtil`, `JsonBuilder`, `IcsReader` |
 | `app` (3) | `Main`, `ServiceHub`, `HttpApiServer` |
 
@@ -169,6 +173,7 @@ In `data/`, UTF-8. Fields are separated by `|`. Inside a field, `|` is saved as 
 | `campus_guide.txt` | `number\|section\|question\|answer` (310 built-in questions, read only) |
 | `messages.txt` | `id\|date\|name\|email\|topic\|message\|NEW/DONE` (contact form) |
 | `locks.txt` | `userId\|number of wrong passwords` |
+| `retired_ids.txt` | one user ID per line; every ID ever assigned, so a deleted account's ID is never given to a new account (private data can never leak this way) |
 | `tickets.txt` | `id\|userId\|question\|status\|created\|answer\|answeredOn` |
 | `users.txt` | `ROLE\|userId\|studentId\|name\|email\|password\|university\|faculty\|courseYear\|skills\|availability\|experience\|honours` |
 | `posts.txt` (team) | `TEAM\|id\|ownerId\|name\|description\|OPEN/FORMED/CLOSED\|date\|category\|eventId\|skills\|availability\|maxMembers\|members` |

@@ -104,7 +104,8 @@ public class CourseManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    public void save() {
+    public void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[courseCount];
         for (int i = 0; i < courseCount; i++) {
             lines[i] = courses[i].toFileLine();
@@ -146,7 +147,7 @@ public class CourseManager {
     }
 
     /** Adds a course (code + name). The weekly class times are added with addClass. */
-    public Course addCourse(Student s, String code, String name) throws InvalidInputException, ArrayFullException {
+    public Course addCourse(Student s, String code, String name) throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         String c = checkCode(code);
         String n = TextUtil.requireText("Course name", name, 80);
         if (indexOfCourse(s.getId(), c) != -1) {
@@ -177,7 +178,7 @@ public class CourseManager {
 
     /** Saves how many of the 13 classes the student attended. */
     public void setAttendance(Student s, String code, String attended)
-            throws NotFoundException, InvalidInputException {
+            throws NotFoundException, InvalidInputException, exception.SaveFailedException {
         int idx = indexOfCourse(s.getId(), code == null ? "" : code);
         if (idx == -1) {
             throw new NotFoundException("You have no course " + code + ".");
@@ -215,7 +216,7 @@ public class CourseManager {
     }
 
     /** Deletes a course with all of this student's classes and assignments for it. */
-    public void deleteCourse(Student s, String code) throws NotFoundException {
+    public void deleteCourse(Student s, String code) throws NotFoundException, exception.SaveFailedException {
         int idx = indexOfCourse(s.getId(), code == null ? "" : code);
         if (idx == -1) {
             throw new NotFoundException("You have no course " + code + ".");
@@ -282,7 +283,7 @@ public class CourseManager {
      */
     public ClassSession addClass(Student s, String code, String name, String type, String day, String start,
                                  String end, String location, String mode)
-            throws InvalidInputException, ScheduleConflictException, ArrayFullException {
+            throws InvalidInputException, ScheduleConflictException, ArrayFullException, exception.SaveFailedException {
         String c = checkCode(code);
         String t = type == null ? "" : type.trim().toUpperCase();
         if (!TextUtil.listContains(ClassSession.TYPES, t)) {
@@ -342,7 +343,7 @@ public class CourseManager {
     }
 
     /** Deletes one of the student's own classes. */
-    public void deleteClass(Student s, String id) throws NotFoundException, UnauthorizedException {
+    public void deleteClass(Student s, String id) throws NotFoundException, UnauthorizedException, exception.SaveFailedException {
         int idx = indexOfClassId(id);
         if (idx == -1) {
             throw new NotFoundException("No class with ID " + id + ".");
@@ -443,7 +444,7 @@ public class CourseManager {
 
     /** The course must exist first. dueDate must be YYYY-MM-DD. */
     public Assignment addAssignment(Student s, String courseCode, String title, String dueDate)
-            throws InvalidInputException, NotFoundException, ArrayFullException {
+            throws InvalidInputException, NotFoundException, ArrayFullException, exception.SaveFailedException {
         int cIdx = indexOfCourse(s.getId(), courseCode == null ? "" : courseCode);
         if (cIdx == -1) {
             throw new NotFoundException("Add the course " + courseCode + " first.");
@@ -478,13 +479,13 @@ public class CourseManager {
     }
 
     /** Marks one of the student's own deadlines as done. */
-    public void markAssignmentDone(Student s, String id) throws NotFoundException, UnauthorizedException {
+    public void markAssignmentDone(Student s, String id) throws NotFoundException, UnauthorizedException, exception.SaveFailedException {
         findOwnAssignment(s, id).markDone();
         save();
     }
 
     /** Deletes one of the student's own deadlines. */
-    public void deleteAssignment(Student s, String id) throws NotFoundException, UnauthorizedException {
+    public void deleteAssignment(Student s, String id) throws NotFoundException, UnauthorizedException, exception.SaveFailedException {
         findOwnAssignment(s, id);
         removeAssignmentAt(indexOfAssignmentId(id));
         save();
@@ -562,7 +563,7 @@ public class CourseManager {
      * New courses, classes and assignments are added.
      * Bad lines are skipped and counted, so one mistake does not stop the import.
      */
-    public String importFromFile(Student s, String path) throws NotFoundException {
+    public String importFromFile(Student s, String path) throws NotFoundException, exception.SaveFailedException {
         if (!FileManager.exists(path)) {
             throw new NotFoundException("Import file not found: " + path);
         }
@@ -576,7 +577,7 @@ public class CourseManager {
      *     and CATEGORIES (course); the course code like WIA1002 is taken from them.
      *  2. Our own lines (see importLines): classes and assignments
      */
-    public String importFromText(Student s, String text) throws InvalidInputException {
+    public String importFromText(Student s, String text) throws InvalidInputException, exception.SaveFailedException {
         if (TextUtil.isBlank(text)) {
             throw new InvalidInputException("Paste your Spectrum calendar export or course lines first.");
         }
@@ -602,7 +603,8 @@ public class CourseManager {
     }
 
     /** Reads an iCal export with String methods only. */
-    private String importIcs(Student s, String[] raw) {
+    private String importIcs(Student s, String[] raw)
+            throws exception.SaveFailedException {
         // iCal "folds" long lines: a line starting with a space continues the previous one
         String[] lines = new String[raw.length];
         int n = 0;
@@ -680,7 +682,8 @@ public class CourseManager {
      *   course only: code|course name
      * A line is a class line when its 4th field is a day (MON..SUN).
      */
-    private String importLines(Student s, String[] lines) {
+    private String importLines(Student s, String[] lines)
+            throws exception.SaveFailedException {
         int newCourses = 0;
         int newClasses = 0;
         int newAssignments = 0;

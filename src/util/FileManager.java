@@ -1,5 +1,7 @@
 package util;
 
+import exception.SaveFailedException;
+
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -31,6 +33,7 @@ public class FileManager {
     public static final String CAMPUS_INFO_FILE = DATA_DIR + "/campus_info.txt";
     public static final String CAMPUS_GUIDE_FILE = DATA_DIR + "/campus_guide.txt";
     public static final String LOCKS_FILE = DATA_DIR + "/locks.txt";
+    public static final String RETIRED_IDS_FILE = DATA_DIR + "/retired_ids.txt";
     public static final String MESSAGES_FILE = DATA_DIR + "/messages.txt";
     public static final String TICKETS_FILE = DATA_DIR + "/tickets.txt";
     public static final String BANNED_WORDS_FILE = DATA_DIR + "/banned_words.txt";
@@ -101,36 +104,47 @@ public class FileManager {
         return bigger;
     }
 
-    /** Overwrites the whole file with the first 'count' lines of the array. */
-    public static void writeLines(String path, String[] lines, int count) {
+    /** Overwrites the whole file with the first 'count' lines of the array.
+     *  Throws SaveFailedException when the write fails, so callers can tell the
+     *  user instead of silently losing the change. */
+    public static void writeLines(String path, String[] lines, int count) throws SaveFailedException {
         makeParentFolder(path);
         try (PrintWriter out = new PrintWriter(new File(path), "UTF-8")) {
             for (int i = 0; i < count; i++) {
                 out.println(lines[i]);
             }
+            if (out.checkError()) {                 // PrintWriter hides IO errors
+                throw new SaveFailedException("Could not save " + path + " (write failed).");
+            }
         } catch (IOException e) {
-            System.out.println("[FileManager] Could not save " + path + ": " + e.getMessage());
+            throw new SaveFailedException("Could not save " + path + ": " + e.getMessage());
         }
     }
 
     /** Adds one line at the end of a file (used for logs). */
-    public static void appendLine(String path, String line) {
+    public static void appendLine(String path, String line) throws SaveFailedException {
         makeParentFolder(path);
         try (PrintWriter out = new PrintWriter(new OutputStreamWriter(
                 new FileOutputStream(path, true), StandardCharsets.UTF_8))) {
             out.println(line);
+            if (out.checkError()) {
+                throw new SaveFailedException("Could not write " + path + " (write failed).");
+            }
         } catch (IOException e) {
-            System.out.println("[FileManager] Could not write " + path + ": " + e.getMessage());
+            throw new SaveFailedException("Could not write " + path + ": " + e.getMessage());
         }
     }
 
     /** Writes free text (report, generated resume) to a file. */
-    public static void writeText(String path, String text) {
+    public static void writeText(String path, String text) throws SaveFailedException {
         makeParentFolder(path);
         try (PrintWriter out = new PrintWriter(new File(path), "UTF-8")) {
             out.print(text);
+            if (out.checkError()) {
+                throw new SaveFailedException("Could not save " + path + " (write failed).");
+            }
         } catch (IOException e) {
-            System.out.println("[FileManager] Could not save " + path + ": " + e.getMessage());
+            throw new SaveFailedException("Could not save " + path + ": " + e.getMessage());
         }
     }
 

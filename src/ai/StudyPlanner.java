@@ -29,7 +29,7 @@ public class StudyPlanner {
     }
 
     /** Makes a 7-day plan from the open deadlines; Java writes it when the AI is unavailable. */
-    public AIResult plan(Student s) throws NoInfoFoundException, AILimitExceededException {
+    public AIResult plan(Student s) throws NoInfoFoundException, AILimitExceededException, exception.SaveFailedException {
         Assignment[] tasks = courses.getUpcoming(s.getId(), LOOK_AHEAD_DAYS);
         if (tasks.length == 0) {
             throw new NoInfoFoundException("No unfinished assignments in the next " + LOOK_AHEAD_DAYS

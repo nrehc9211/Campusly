@@ -29,7 +29,8 @@ public class ChatHistoryManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    private void save() {
+    private void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[count];
         for (int i = 0; i < count; i++) {
             lines[i] = messages[i].toFileLine();
@@ -38,12 +39,14 @@ public class ChatHistoryManager {
     }
 
     /** Adds one message without a note. */
-    public void add(String userId, String role, String text) {
+    public void add(String userId, String role, String text)
+            throws exception.SaveFailedException {
         add(userId, role, text, "");
     }
 
     /** Adds one message. When the array is full the oldest message is dropped. */
-    public void add(String userId, String role, String text, String note) {
+    public void add(String userId, String role, String text, String note)
+            throws exception.SaveFailedException {
         if (count == MAX_MESSAGES) {
             for (int i = 0; i < count - 1; i++) {
                 messages[i] = messages[i + 1];
@@ -79,7 +82,8 @@ public class ChatHistoryManager {
     }
 
     /** Deletes one user's whole conversation. */
-    public void clear(String userId) {
+    public void clear(String userId)
+            throws exception.SaveFailedException {
         int k = 0;
         for (int i = 0; i < count; i++) {
             if (!messages[i].getUserId().equals(userId)) {

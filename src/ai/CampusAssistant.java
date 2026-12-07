@@ -154,7 +154,7 @@ public class CampusAssistant {
      * Without AI, Java shows the best matching answers itself.
      */
     public AIResult ask(User user, String question)
-            throws InvalidInputException, NoInfoFoundException, AILimitExceededException {
+            throws InvalidInputException, NoInfoFoundException, AILimitExceededException, exception.SaveFailedException {
         guard.checkText("Question", question);
         String own = collectInfo(user, question);
         FaqEntry[] found = faq.search(question, MATCHES);
@@ -194,7 +194,7 @@ public class CampusAssistant {
     }
 
     /** Takes the tag off the AI reply. Only Q numbers that were really in the prompt are shown as sources. */
-    private AIResult readReply(User user, String reply, FaqEntry[] found, String own) throws NoInfoFoundException {
+    private AIResult readReply(User user, String reply, FaqEntry[] found, String own) throws NoInfoFoundException, exception.SaveFailedException {
         String tag = "";
         int open = reply.indexOf('[');
         int close = reply.indexOf(']');

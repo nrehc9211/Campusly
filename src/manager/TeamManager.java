@@ -63,7 +63,8 @@ public class TeamManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    public void save() {
+    public void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[requestCount];
         for (int i = 0; i < requestCount; i++) {
             lines[i] = requests[i].toFileLine();
@@ -85,7 +86,7 @@ public class TeamManager {
      * and only one PENDING request per student per team.
      */
     public JoinRequest requestToJoin(Student student, String teamId, String message)
-            throws NotFoundException, InvalidInputException, ArrayFullException {
+            throws NotFoundException, InvalidInputException, ArrayFullException, exception.SaveFailedException {
         UserManager.requireCompleteProfile(student);
         TeamPost team = findTeam(teamId);
         if (team.isOwnedBy(student.getId())) {
@@ -125,7 +126,7 @@ public class TeamManager {
 
     /** Only the team host can accept or reject. Accepting adds a member. */
     public void respond(User host, String requestId, boolean accept)
-            throws NotFoundException, UnauthorizedException, InvalidInputException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.SaveFailedException {
         int idx = indexOf(requestId);
         if (idx == -1) {
             throw new NotFoundException("No join request with ID " + requestId + ".");
@@ -159,7 +160,7 @@ public class TeamManager {
      * Returns how many calendars got the event.
      */
     public int confirmTeam(User host, String teamId)
-            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.ArrayFullException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.ArrayFullException, exception.SaveFailedException {
         TeamPost team = findTeam(teamId);
         if (!team.isOwnedBy(host.getId())) {
             throw new UnauthorizedException("Only the team host can confirm the team.");
@@ -170,6 +171,13 @@ public class TeamManager {
         if (team.getCurrentMembers() < 2) {
             throw new InvalidInputException("Accept at least 1 member first.");
         }
+        // Validate EVERYTHING before changing any state, so a failure leaves the
+        // team, its requests and the calendar exactly as they were.
+        model.Event ev = events.findById(team.getEventId());   // throws NotFound if the event was deleted
+        User[] members = getMembers(team.getId());
+        if (calendar.freeSpace() < members.length) {
+            throw new exception.ArrayFullException("The calendar is full (max entries reached).");
+        }
         team.markFormed();
         for (int i = 0; i < requestCount; i++) {
             if (requests[i].getTeamId().equals(team.getId()) && requests[i].isPending()) {
@@ -178,10 +186,8 @@ public class TeamManager {
         }
         postManager.save();
         save();
-        model.Event ev = events.findById(team.getEventId());
-        User[] members = getMembers(team.getId());
         for (int i = 0; i < members.length; i++) {
-            calendar.addTeamEvent(members[i].getId(), ev.getName() + " \u2013 Team " + team.getTitle(),
+            calendar.addTeamEvent(members[i].getId(), ev.getName() + " – Team " + team.getTitle(),
                 ev.getDate(), "09:00", "18:00", team.getId());
         }
         return members.length;
@@ -364,7 +370,8 @@ public class TeamManager {
     }
 
     /** Removes all requests of a deleted team (shift left, loop from the end). */
-    public void removeRequestsForTeam(String teamId) {
+    public void removeRequestsForTeam(String teamId)
+            throws exception.SaveFailedException {
         for (int i = requestCount - 1; i >= 0; i--) {
             if (requests[i].getTeamId().equals(teamId)) {
                 for (int j = i; j < requestCount - 1; j++) {

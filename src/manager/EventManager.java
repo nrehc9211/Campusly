@@ -52,7 +52,8 @@ public class EventManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    public void save() {
+    public void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[eventCount];
         for (int i = 0; i < eventCount; i++) {
             lines[i] = events[i].toFileLine();
@@ -94,7 +95,7 @@ public class EventManager {
      * The date must be today or later.
      */
     public Event addEvent(User creator, String name, String date, String organiser, String details, String link)
-            throws InvalidInputException, ArrayFullException {
+            throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         String n = TextUtil.requireText("Competition name", name, 80);
         java.time.LocalDate day = TextUtil.parseDate(date);
         if (day.isBefore(java.time.LocalDate.now())) {
@@ -169,7 +170,7 @@ public class EventManager {
     }
 
     /** The Admin confirms that a competition is real. */
-    public void verify(User admin, String id) throws UnauthorizedException, NotFoundException {
+    public void verify(User admin, String id) throws UnauthorizedException, NotFoundException, exception.SaveFailedException {
         requireAdmin(admin);
         findById(id).verify();
         save();
@@ -177,7 +178,7 @@ public class EventManager {
 
     /** The Admin corrects a competition. */
     public void edit(User admin, String id, String name, String date, String organiser, String details, String link)
-            throws UnauthorizedException, NotFoundException, InvalidInputException {
+            throws UnauthorizedException, NotFoundException, InvalidInputException, exception.SaveFailedException {
         requireAdmin(admin);
         Event e = findById(id);
         e.update(TextUtil.requireText("Competition name", name, 80), TextUtil.parseDate(date).toString(),
@@ -187,7 +188,7 @@ public class EventManager {
     }
 
     /** The Admin deletes a competition. */
-    public void delete(User admin, String id) throws UnauthorizedException, NotFoundException {
+    public void delete(User admin, String id) throws UnauthorizedException, NotFoundException, exception.SaveFailedException {
         requireAdmin(admin);
         int idx = indexOf(findById(id).getId());
         for (int i = idx; i < eventCount - 1; i++) {

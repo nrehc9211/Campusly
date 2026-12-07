@@ -20,14 +20,17 @@ import util.TextUtil;
 public class UserManager {
     private static final int MAX_USERS = 200;
     private static final int MAX_ATTEMPTS = 3;
+    private static final int MAX_RETIRED = 500;
 
     private User[] users = new User[MAX_USERS];
     private int[] failedAttempts = new int[MAX_USERS];  // same index as users[]; saved in locks.txt
     private int userCount = 0;
     private int nextNumber = 1;                          // for U0001, U0002, ...
+    private String[] retiredIds = new String[MAX_RETIRED]; // user IDs ever assigned, never reused
+    private int retiredCount = 0;
 
     /** Reads the saved lines from the txt file into the array(s) and sets the counter(s). */
-    public void load() {
+    public void load() {   // also creates the admin + retired-id file; save failure is logged, not fatal
         userCount = 0;
         nextNumber = 1;
         String[] lines = FileManager.readLines(FileManager.USERS_FILE);
@@ -59,7 +62,11 @@ public class UserManager {
         if (!hasAdmin()) {
             users[userCount] = new Admin("admin", "Campus Admin", "admin@campusly.test", "admin123");
             userCount++;
-            save();
+            try {
+                save();
+            } catch (exception.SaveFailedException e) {
+                System.out.println("[UserManager] " + e.getMessage());
+            }
         }
         lines = FileManager.readLines(FileManager.LOCKS_FILE);          // userId|wrong passwords
         for (int i = 0; i < lines.length; i++) {
@@ -69,10 +76,58 @@ public class UserManager {
                 failedAttempts[idx] = Integer.parseInt(f[1]);
             }
         }
+        loadRetiredIds();
+    }
+
+    /** Reads retired_ids.txt: every user ID ever given out, so a deleted ID is never reused. */
+    private void loadRetiredIds() {
+        retiredCount = 0;
+        String[] lines = FileManager.readLines(FileManager.RETIRED_IDS_FILE);
+        for (int i = 0; i < lines.length && retiredCount < MAX_RETIRED; i++) {
+            String id = lines[i].trim();
+            if (!id.isEmpty()) {
+                retiredIds[retiredCount] = id;
+                retiredCount++;
+            }
+        }
+        // remember the accounts that exist now too (they can never be given again)
+        for (int i = 0; i < userCount && retiredCount < MAX_RETIRED; i++) {
+            if (!isRetired(users[i].getId())) {
+                retiredIds[retiredCount] = users[i].getId();
+                retiredCount++;
+            }
+        }
+        try {
+            saveRetiredIds();
+        } catch (exception.SaveFailedException e) {
+            System.out.println("[UserManager] " + e.getMessage());
+        }
+    }
+
+    private boolean isRetired(String id) {
+        for (int i = 0; i < retiredCount; i++) {
+            if (retiredIds[i].equalsIgnoreCase(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The next free U-number that was never used before. */
+    private int firstFreeNumber() {
+        int n = nextNumber;
+        while (isRetired(String.format("U%04d", n))) {
+            n++;
+        }
+        return n;
+    }
+
+    private void saveRetiredIds() throws exception.SaveFailedException {
+        FileManager.writeLines(FileManager.RETIRED_IDS_FILE, retiredIds, retiredCount);
     }
 
     /** Saves the accounts that have wrong passwords, so that a lock is kept after a restart. */
-    private void saveLocks() {
+    private void saveLocks() throws exception.SaveFailedException {
         String[] lines = new String[userCount];
         int n = 0;
         for (int i = 0; i < userCount; i++) {
@@ -85,7 +140,7 @@ public class UserManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    public void save() {
+    public void save() throws exception.SaveFailedException {
         String[] lines = new String[userCount];
         for (int i = 0; i < userCount; i++) {
             lines[i] = users[i].toFileLine();       // polymorphism: role comes from the subclass
@@ -155,13 +210,20 @@ public class UserManager {
 
     /** Creates a Student account (call after the OTP was verified). */
     public Student register(String email, String password, String confirm)
-            throws InvalidInputException, DuplicateAccountException, ArrayFullException {
+            throws InvalidInputException, DuplicateAccountException, ArrayFullException,
+            exception.SaveFailedException {
         validateNewAccount(email, password, confirm);
+        nextNumber = firstFreeNumber();                  // skip any ID that was used before
         Student s = new Student(String.format("U%04d", nextNumber), email.trim(), password);
         nextNumber++;
         users[userCount] = s;
         failedAttempts[userCount] = 0;
         userCount++;
+        if (retiredCount < MAX_RETIRED) {
+            retiredIds[retiredCount] = s.getId();        // this ID is taken forever now
+            retiredCount++;
+        }
+        saveRetiredIds();
         save();
         return s;
     }
@@ -186,7 +248,11 @@ public class UserManager {
         }
         if (!users[idx].checkPassword(password)) {
             failedAttempts[idx]++;
-            saveLocks();
+            try {
+                saveLocks();
+            } catch (exception.SaveFailedException e) {
+                System.out.println("[UserManager] " + e.getMessage());
+            }
             int left = MAX_ATTEMPTS - failedAttempts[idx];
             if (left == 0) {
                 throw new LoginFailedException("Wrong password. The account is now locked.");
@@ -195,7 +261,11 @@ public class UserManager {
         }
         if (failedAttempts[idx] > 0) {
             failedAttempts[idx] = 0;
-            saveLocks();
+            try {
+                saveLocks();
+            } catch (exception.SaveFailedException e) {
+                System.out.println("[UserManager] " + e.getMessage());
+            }
         }
         return users[idx];
     }
@@ -215,7 +285,7 @@ public class UserManager {
      */
     public void updateProfile(User user, String studentId, String name, String university, String faculty,
                               String courseYear, String skills, String availability, String experience, String honours)
-            throws InvalidInputException, DuplicateAccountException {
+            throws InvalidInputException, DuplicateAccountException, exception.SaveFailedException {
         String sid = TextUtil.optionalText("Student ID", studentId, 15);
         if (!sid.isEmpty() && !TextUtil.isAlphanumeric(sid)) {
             throw new InvalidInputException("Student ID must be letters and digits only, e.g. 24001234.");
@@ -246,7 +316,7 @@ public class UserManager {
     }
 
     /** Changes the password after checking the old one. */
-    public void changePassword(User user, String oldPassword, String newPassword) throws InvalidInputException {
+    public void changePassword(User user, String oldPassword, String newPassword) throws InvalidInputException, exception.SaveFailedException {
         if (!user.checkPassword(oldPassword)) {
             throw new InvalidInputException("Current password is wrong.");
         }
@@ -281,7 +351,7 @@ public class UserManager {
     }
 
     /** The Admin unlocks an account after 3 wrong passwords. */
-    public void unlock(User requester, String id) throws UnauthorizedException, NotFoundException {
+    public void unlock(User requester, String id) throws UnauthorizedException, NotFoundException, exception.SaveFailedException {
         requireAdmin(requester);
         int idx = indexOfId(id);
         if (idx == -1) {
@@ -291,9 +361,12 @@ public class UserManager {
         saveLocks();
     }
 
-    /** Deletes only the account (posts and other data stay, as decided). */
+    /** Deletes only the account (posts and other data stay, as decided).
+     *  The user ID is retired in retired_ids.txt so it can never be given to a
+     *  new account: old private data (calendar, courses...) can never leak. */
     public void deleteUser(User requester, String id)
-            throws UnauthorizedException, NotFoundException, InvalidInputException {
+            throws UnauthorizedException, NotFoundException, InvalidInputException,
+            exception.SaveFailedException {
         requireAdmin(requester);
         int idx = indexOfId(id);
         if (idx == -1) {
@@ -302,12 +375,18 @@ public class UserManager {
         if (users[idx] instanceof Admin) {
             throw new InvalidInputException("The Admin account cannot be deleted.");
         }
+        String retired = users[idx].getId();
         for (int i = idx; i < userCount - 1; i++) {
             users[i] = users[i + 1];
             failedAttempts[i] = failedAttempts[i + 1];
         }
         users[userCount - 1] = null;
         userCount--;
+        if (!isRetired(retired) && retiredCount < MAX_RETIRED) {
+            retiredIds[retiredCount] = retired;
+            retiredCount++;
+        }
+        saveRetiredIds();
         save();
         saveLocks();
     }
