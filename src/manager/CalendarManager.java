@@ -69,7 +69,8 @@ public class CalendarManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    public void save() {
+    public void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[entryCount];
         for (int i = 0; i < entryCount; i++) {
             lines[i] = entries[i].toFileLine();
@@ -179,7 +180,7 @@ public class CalendarManager {
      */
     public CalendarEntry addActivity(User owner, String title, String date, String start, String end,
                                      String visibility, String repeat, String repeatUntil)
-            throws InvalidInputException, ArrayFullException {
+            throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         String[] v = checkActivity(title, date, start, end, visibility, repeat, repeatUntil);
         lastOverlap = describe(findConflict(owner.getId(), "", v[1], start, end, v[3], v[4]));
         if (entryCount == MAX_ENTRIES) {
@@ -218,7 +219,7 @@ public class CalendarManager {
     /** Changes one of the user's own activities. */
     public void editActivity(User user, String id, String title, String date, String start, String end,
                              String visibility, String repeat, String repeatUntil)
-            throws NotFoundException, UnauthorizedException, InvalidInputException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.SaveFailedException {
         CalendarEntry e = findEditable(user, id);
         String[] v = checkActivity(title, date, start, end, visibility, repeat, repeatUntil);
         lastOverlap = describe(findConflict(user.getId(), e.getId(), v[1], start, end, v[3], v[4]));
@@ -227,7 +228,7 @@ public class CalendarManager {
     }
 
     /** Deletes one of the user's own activities. */
-    public void deleteActivity(User user, String id) throws NotFoundException, UnauthorizedException {
+    public void deleteActivity(User user, String id) throws NotFoundException, UnauthorizedException, exception.SaveFailedException {
         CalendarEntry e = findEditable(user, id);
         int idx = indexOf(e.getId());
         for (int i = idx; i < entryCount - 1; i++) {
@@ -243,8 +244,13 @@ public class CalendarManager {
      * It is added even if it overlaps (a busy member must not stop the whole team);
      * the return value says whether it overlapped something.
      */
+    /** Free slots left in the calendar array (checked before a team confirm). */
+    public int freeSpace() {
+        return MAX_ENTRIES - entryCount;
+    }
+
     public boolean addTeamEvent(String ownerId, String title, String date, String start, String end, String teamId)
-            throws ArrayFullException {
+            throws ArrayFullException, exception.SaveFailedException {
         boolean clash = findConflict(ownerId, "", date, start, end, "NONE", "") != null;
         if (entryCount == MAX_ENTRIES) {
             throw new ArrayFullException("The calendar is full (max " + MAX_ENTRIES + " entries).");
@@ -271,13 +277,14 @@ public class CalendarManager {
     }
 
     /** Deletes the imported Google events of one person and saves. */
-    public synchronized void removeGoogle(String ownerId) {
+    public synchronized void removeGoogle(String ownerId)
+            throws exception.SaveFailedException {
         dropGoogle(ownerId);
         save();
     }
 
     /** Replaces this person's Google events with the events of the reader. Returns how many there are. */
-    public synchronized int replaceGoogle(String ownerId, IcsReader ics) throws ArrayFullException {
+    public synchronized int replaceGoogle(String ownerId, IcsReader ics) throws ArrayFullException, exception.SaveFailedException {
         int old = 0;
         for (int i = 0; i < entryCount; i++) {
             if (entries[i] instanceof GoogleActivity && entries[i].getOwnerId().equals(ownerId)) {

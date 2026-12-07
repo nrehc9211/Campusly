@@ -19,7 +19,7 @@ public class GoogleCalendarService {
     }
 
     /** Reads the text of an .ics file. Importing again replaces the events of the last import. */
-    public int importText(User u, String text) throws InvalidInputException, ArrayFullException {
+    public int importText(User u, String text) throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         if (text == null || !text.contains("BEGIN:VCALENDAR")) {
             throw new InvalidInputException("This is not a calendar (.ics) file.");
         }
@@ -28,7 +28,8 @@ public class GoogleCalendarService {
     }
 
     /** Removes every imported Google event of this person. */
-    public void removeAll(String userId) {
+    public void removeAll(String userId)
+            throws exception.SaveFailedException {
         calendar.removeGoogle(userId);
     }
 }

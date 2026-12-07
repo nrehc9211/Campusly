@@ -36,7 +36,8 @@ public class ContactManager {
     }
 
     /** Writes every message back to its txt file. */
-    private void save() {
+    private void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[count];
         for (int i = 0; i < count; i++) {
             lines[i] = messages[i].toFileLine();
@@ -45,7 +46,7 @@ public class ContactManager {
     }
 
     /** Checks and saves a message. One email can have at most 3 messages that the Admin has not handled. */
-    public ContactMessage send(String name, String email, String topic, String text) throws InvalidInputException, ArrayFullException {
+    public ContactMessage send(String name, String email, String topic, String text) throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         String n = TextUtil.requireText("Name", name, 50);
         String e = TextUtil.requireText("Email", email, 80);
         String m = TextUtil.requireText("Message", text, 500);
@@ -89,14 +90,14 @@ public class ContactManager {
     }
 
     /** The Admin has handled a message. */
-    public void markDone(User admin, String id) throws UnauthorizedException, NotFoundException {
+    public void markDone(User admin, String id) throws UnauthorizedException, NotFoundException, exception.SaveFailedException {
         requireAdmin(admin);
         messages[indexOf(id)].markDone();
         save();
     }
 
     /** The Admin deletes a message: the later ones move left. */
-    public void delete(User admin, String id) throws UnauthorizedException, NotFoundException {
+    public void delete(User admin, String id) throws UnauthorizedException, NotFoundException, exception.SaveFailedException {
         requireAdmin(admin);
         for (int i = indexOf(id); i < count - 1; i++) {
             messages[i] = messages[i + 1];

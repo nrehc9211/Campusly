@@ -48,7 +48,8 @@ public class ResumeManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    public void save() {
+    public void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[resumeCount];
         int total = 0;
         for (int i = 0; i < resumeCount; i++) {
@@ -89,7 +90,7 @@ public class ResumeManager {
      * Hard rules (thrown as InvalidInputException): a CONTACT line, field lengths, date format,
      * at most 40 blocks and 8 bullets of 300 characters each. Softer things are in check().
      */
-    public Resume saveResume(Student s, String data) throws InvalidInputException, ArrayFullException {
+    public Resume saveResume(Student s, String data) throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         if (TextUtil.isBlank(data)) {
             throw new InvalidInputException("The r\u00e9sum\u00e9 is empty.");
         }
@@ -179,7 +180,7 @@ public class ResumeManager {
     }
 
     /** Deletes the student's own resume. */
-    public void deleteResume(Student s) throws NotFoundException {
+    public void deleteResume(Student s) throws NotFoundException, exception.SaveFailedException {
         int idx = indexOf(s.getId());
         if (idx == -1) {
             throw new NotFoundException("You have not saved a r\u00e9sum\u00e9 yet.");

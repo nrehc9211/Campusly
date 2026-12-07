@@ -88,6 +88,7 @@
 ## B. UI → backend 变更记录（每次改 UI/UX 都要加一条）
 | 日期 | UI 改了什么 | backend 要改吗 | 状态 |
 |---|---|---|---|
+| 2026-12-08 | 注册完直接进主页（星系），不再停在 Profile 页；资料没填完时右上角有 “Complete profile N%” 按钮，用户菜单也写 “Complete your profile (N%)”；保存失败时页面显示红色 `SaveFailedException` 和 “Your change was not saved.” | 有改 Java：合并 code review 的四个修复（`retired_ids.txt` 让删掉的用户 ID 不再被重用；`confirmTeam` 先检查完再保存；`FileManager` 写入失败会丢 `SaveFailedException`；价格用 `Double.isFinite()` 检查，edit 先验证再保存）；另加 `ServiceHub.reloadAll()`，`HttpApiServer` 和 `TextMenu` 遇到 `SaveFailedException` 时重读所有 txt，内存不会和文件不一样。前端改了 `app.js`（`afterSignup`、右上角按钮、用户菜单）和 `app.css`（`.profile-pill`）。BackendTest 161 项通过 | 完成 |
 | 2026-12-07 | 主页小修：双击星系回正时不会再把旁边的文字选成蓝色；滑鼠指着传送门时出现的说明卡往下移了一点，不再挡住 “Drag to turn the galaxy in 3D” 那行提示 | 没有改 Java：只改了 `galaxy.js`（`onDbl` 清除选取）和 `app.css`（`.hud` 的 `top` 从 210px 改成 228px） | 完成 |
 | 2026-12-07 | 右下角的 AI 小星球可以玩：用滑鼠拖它会跟着走，放开会弹回角落；一直快速来回划它（或拖着它甩）会晕 3 秒，眼睛转圈、身体摇晃、头上有星星转、旁边出现 “Whoa… so dizzy!”；单纯点一下还是打开 AI 聊天 | 没有改 Java：只改了 `app.js`（`fabPlay`）、`app.css`、`react-src/src/hubDisc.jsx` 和 `components/MarbleSprite.jsx`（重新打包成 `dist/hub-disc.js`） | 完成 |
 | 2026-12-07 | 主页星系变成 3D：拖动可以转动和倾斜（左右转、上下倾斜），双击回到正面；星系有厚度（中心是暖色的球形核心），旋臂有粉红和蓝色星团、暗色尘埃带；背景星空也是 3D，有一条银河带，跟着镜头一起转（主页不再显示固定的 `#app-bg` 星空）；中间的黑色探索者变成立体形状，会转身面向滑鼠指着的传送门并伸手指过去 | 没有改 Java：只改了 `galaxy.js`（3D 相机、天空、探索者）、`app.js`（把镜头传给星系，加拖动提示）、`app.css`、`react-src/src/hubDisc.jsx` 和 `components/AccretionDisc.jsx`（重新打包成 `dist/hub-disc.js`） | 完成 |

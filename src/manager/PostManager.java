@@ -78,7 +78,8 @@ public class PostManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    public void save() {
+    public void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[postCount];
         for (int i = 0; i < postCount; i++) {
             lines[i] = posts[i].toFileLine();       // each subclass writes its own format
@@ -94,7 +95,7 @@ public class PostManager {
     }
 
     /** Adds a post at the end of the array and increases the counter. */
-    private void addToArray(Post p) throws ArrayFullException {
+    private void addToArray(Post p) throws ArrayFullException, exception.SaveFailedException {
         if (postCount == MAX_POSTS) {
             throw new ArrayFullException("No more posts can be added (max " + MAX_POSTS + ").");
         }
@@ -110,7 +111,7 @@ public class PostManager {
     /** Needs a complete profile and an existing competition (eventId from events.txt). */
     public TeamPost createTeamPost(Student owner, String teamName, String category, String eventId, String description,
                                    String skillsNeeded, String availability, int maxMembers)
-            throws InvalidInputException, ArrayFullException {
+            throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         UserManager.requireCompleteProfile(owner);
         String t = TextUtil.requireText("Team name", teamName, 60);
         String cat = TextUtil.requireText("Category", category, 20);
@@ -132,7 +133,7 @@ public class PostManager {
     /** kind must be "LOST" or "FOUND". The date it was lost/found cannot be in the future. */
     public LostFoundPost createLostFoundPost(Student owner, String kind, String title, String category,
                                              String location, String dateFound, String description)
-            throws InvalidInputException, ArrayFullException {
+            throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         String k = kind == null ? "" : kind.trim().toUpperCase();
         if (!k.equals("LOST") && !k.equals("FOUND")) {
             throw new InvalidInputException("Report type must be Lost or Found.");
@@ -153,10 +154,10 @@ public class PostManager {
     /** Checks every field and publishes an item for sale. */
     public SecondHandPost createSalePost(Student owner, String title, String description, double price,
                                          String condition, String category, String pickupLocation)
-            throws InvalidInputException, ArrayFullException {
+            throws InvalidInputException, ArrayFullException, exception.SaveFailedException {
         String t = TextUtil.requireText("Item name", title, 60);
         String d = TextUtil.optionalText("Description", description, 300);
-        if (price <= 0 || price > 100000) {
+        if (!Double.isFinite(price) || price <= 0 || price > 100000) {
             throw new InvalidInputException("Price must be more than RM 0 and at most RM 100000.");
         }
         String c = TextUtil.requireText("Condition", condition, 20);
@@ -168,7 +169,8 @@ public class PostManager {
     }
 
     /** Stores the uploaded photo's file name on a lost/found or sale post. */
-    public void setPhoto(Post p, String fileName) {
+    public void setPhoto(Post p, String fileName)
+            throws exception.SaveFailedException {
         if (p instanceof LostFoundPost) {
             ((LostFoundPost) p).setPhoto(fileName);
         } else if (p instanceof SecondHandPost) {
@@ -368,7 +370,7 @@ public class PostManager {
 
     /** Only the poster can edit. */
     public void editPost(User user, String id, String group, String newTitle, String newDescription)
-            throws NotFoundException, UnauthorizedException, InvalidInputException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.SaveFailedException {
         Post p = findInGroup(id, group);
         if (!p.isOwnedBy(user.getId())) {
             throw new UnauthorizedException("You can only edit your own posts.");
@@ -380,12 +382,12 @@ public class PostManager {
 
     /** The seller changes the price (it must be above 0). */
     public void editPrice(User user, String id, double newPrice)
-            throws NotFoundException, UnauthorizedException, InvalidInputException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.SaveFailedException {
         SecondHandPost p = (SecondHandPost) findInGroup(id, "SALE");
         if (!p.isOwnedBy(user.getId())) {
             throw new UnauthorizedException("You can only edit your own posts.");
         }
-        if (newPrice <= 0 || newPrice > 100000) {
+        if (!Double.isFinite(newPrice) || newPrice <= 0 || newPrice > 100000) {
             throw new InvalidInputException("Price must be more than RM 0 and at most RM 100000.");
         }
         p.setPrice(newPrice);
@@ -394,7 +396,7 @@ public class PostManager {
 
     /** Close = team CLOSED / item RETURNED / item SOLD. Only the poster can do it. */
     public void closePost(User user, String id, String group)
-            throws NotFoundException, UnauthorizedException, InvalidInputException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.SaveFailedException {
         Post p = findInGroup(id, group);
         if (!p.isOwnedBy(user.getId())) {
             throw new UnauthorizedException("Only the person who posted this can change its status.");
@@ -408,7 +410,7 @@ public class PostManager {
 
     /** The poster or an Admin can delete. Shifts the array left. Returns the removed post. */
     public Post deletePost(User user, String id, String group)
-            throws NotFoundException, UnauthorizedException, InvalidInputException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.SaveFailedException {
         Post p = findInGroup(id, group);
         if (!p.isOwnedBy(user.getId()) && !user.canManageAllPosts()) {
             throw new UnauthorizedException("Only the person who posted this (or the Admin) can delete it.");

@@ -65,6 +65,9 @@ public abstract class TextMenu {
         con.getLock().lock();
         try {
             choose(n);
+        } catch (exception.SaveFailedException e) {
+            hub.reloadAll();                    // undo the change in memory: the files were not changed
+            con.print("[" + e.getClass().getSimpleName() + "] " + e.getMessage() + " Your change was not saved.");
         } catch (CampuslyException e) {
             con.print("[" + e.getClass().getSimpleName() + "] " + e.getMessage());
         } finally {

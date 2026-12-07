@@ -128,6 +128,10 @@ public class HttpApiServer {
                 sessions.remove(token);
                 setCookie = "session=; Path=/; Max-Age=0";
             }
+        } catch (exception.SaveFailedException e) {
+            hub.reloadAll();                    // undo the change in memory: the files were not changed
+            json = new JsonBuilder().put("ok", false).put("type", e.getClass().getSimpleName())
+                .put("error", e.getMessage() + " Your change was not saved.").toString();
         } catch (CampuslyException e) {
             // every custom exception is caught here and shown on the page
             json = new JsonBuilder().put("ok", false).put("type", e.getClass().getSimpleName())

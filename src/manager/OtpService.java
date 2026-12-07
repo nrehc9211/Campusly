@@ -24,7 +24,8 @@ public class OtpService {
     private Random random = new Random();
 
     /** Makes a new code for this email, "sends" it, and returns it. */
-    public String sendCode(String email) {
+    public String sendCode(String email)
+            throws exception.SaveFailedException {
         removeEmail(email);                                   // old code for the same email is replaced
         if (count == MAX_PENDING) {
             removeAt(0);                                      // drop the oldest one

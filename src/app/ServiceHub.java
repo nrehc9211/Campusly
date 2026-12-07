@@ -109,9 +109,28 @@ public class ServiceHub {
         reports = new ReportGenerator(users, posts, teams, courses, faq, events);
     }
 
+    /**
+     * Reads every txt file again. Used after a SaveFailedException: the change was made
+     * in memory but could not be written, so memory goes back to what the files hold.
+     */
+    public void reloadAll() {
+        users.load();
+        posts.load();
+        teams.load();
+        courses.load();
+        resumes.load();
+        faq.load();
+        tickets.load();
+        contact.load();
+        events.load();
+        calendar.load();
+        chat.load();
+        apiKeys.load();
+    }
+
     /** Deletes a post; a team's join requests and a post's photo are removed too. */
     public Post deletePost(User user, String postId, String group)
-            throws NotFoundException, UnauthorizedException, InvalidInputException {
+            throws NotFoundException, UnauthorizedException, InvalidInputException, exception.SaveFailedException {
         Post removed = posts.deletePost(user, postId, group);
         if (removed instanceof TeamPost) {
             teams.removeRequestsForTeam(removed.getId());

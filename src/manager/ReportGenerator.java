@@ -29,7 +29,7 @@ public class ReportGenerator {
     }
 
     /** Counts everything, saves report.txt and returns the text (Admin only). */
-    public String generate(User requester) throws UnauthorizedException {
+    public String generate(User requester) throws UnauthorizedException, exception.SaveFailedException {
         if (!(requester instanceof Admin)) {
             throw new UnauthorizedException("Only the Admin can generate a report.");
         }

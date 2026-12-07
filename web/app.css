@@ -518,6 +518,11 @@ pre.out { white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; li
 .key-btn i { width: 8px; height: 8px; border-radius: 50%; background: #FF8A3D; box-shadow: 0 0 10px #FF8A3D; }
 .key-btn.on { border-color: rgba(16, 185, 129, .6); background: rgba(16, 185, 129, .12); color: #A7F3D0; }
 .key-btn.on i { background: #10B981; box-shadow: 0 0 10px #10B981; }
+/* top-right reminder while the student's profile is not complete */
+.profile-pill { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(0, 240, 255, .55); background: rgba(0, 240, 255, .1); color: #B5FAFF; white-space: nowrap; font: 600 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
+.profile-pill:hover { background: rgba(0, 240, 255, .22); color: #fff; text-decoration: none; }
+.profile-pill i { width: 8px; height: 8px; border-radius: 50%; background: #00F0FF; box-shadow: 0 0 10px #00F0FF; }
+@media (max-width: 720px) { .profile-pill { display: none; } }
 .key-info { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; font: 12px var(--mono); }
 .key-info dt { color: var(--muted); } .key-info dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .pov button span { display: none; } }

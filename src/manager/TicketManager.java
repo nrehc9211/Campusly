@@ -36,7 +36,8 @@ public class TicketManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    private void save() {
+    private void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[count];
         for (int i = 0; i < count; i++) {
             lines[i] = tickets[i].toFileLine();
@@ -45,7 +46,7 @@ public class TicketManager {
     }
 
     /** Max 5 open tickets per student, and the same question only once. */
-    public Ticket create(User user, String question) throws InvalidInputException, TicketLimitException, ArrayFullException {
+    public Ticket create(User user, String question) throws InvalidInputException, TicketLimitException, ArrayFullException, exception.SaveFailedException {
         String q = TextUtil.requireText("Question", question, 300);
         int open = 0;
         for (int i = 0; i < count; i++) {
@@ -100,7 +101,7 @@ public class TicketManager {
     }
 
     /** The Admin answers a ticket; the student sees the reply. */
-    public Ticket answer(User admin, String id, String text) throws UnauthorizedException, NotFoundException, InvalidInputException {
+    public Ticket answer(User admin, String id, String text) throws UnauthorizedException, NotFoundException, InvalidInputException, exception.SaveFailedException {
         requireAdmin(admin);
         Ticket t = tickets[indexOf(id)];
         t.setAnswer(TextUtil.requireText("Answer", text, 1000));
@@ -109,14 +110,15 @@ public class TicketManager {
     }
 
     /** The Admin deletes a ticket. */
-    public void delete(User admin, String id) throws UnauthorizedException, NotFoundException {
+    public void delete(User admin, String id) throws UnauthorizedException, NotFoundException, exception.SaveFailedException {
         requireAdmin(admin);
         removeAt(indexOf(id));
         save();
     }
 
     /** Called when an account is deleted, because the user ID may be used again later. */
-    public void removeFor(String userId) {
+    public void removeFor(String userId)
+            throws exception.SaveFailedException {
         for (int i = count - 1; i >= 0; i--) {
             if (tickets[i].getUserId().equals(userId)) {
                 removeAt(i);

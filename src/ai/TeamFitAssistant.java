@@ -30,7 +30,7 @@ public class TeamFitAssistant {
      * one sentence per team. Without AI, Java's own numbers are shown.
      */
     public AIResult recommend(Student s, TeamFit[] top)
-            throws exception.NoInfoFoundException, AILimitExceededException {
+            throws exception.NoInfoFoundException, AILimitExceededException, exception.SaveFailedException {
         if (top.length == 0) {
             throw new exception.NoInfoFoundException("There are no open teams to recommend right now.");
         }
@@ -53,7 +53,7 @@ public class TeamFitAssistant {
 
     /** Explains how well the student fits one team, using only the numbers Java calculated. */
     public AIResult explain(Student s, String teamId)
-            throws NotFoundException, InvalidInputException, AILimitExceededException {
+            throws NotFoundException, InvalidInputException, AILimitExceededException, exception.SaveFailedException {
         TeamFit fit = teams.calculateFit(s, teamId);
         guard.checkDailyLimit(s);
         String prompt = PromptGuard.SYSTEM_PREFIX

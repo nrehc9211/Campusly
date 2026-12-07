@@ -13,9 +13,14 @@ import util.TextUtil;
  */
 public class AILogger {
 
-    /** Appends one AI reply that was shown to a user to ai_log.txt. */
+    /** Appends one AI reply that was shown to a user to ai_log.txt.
+     *  A failed log write must never break the AI feature, so it is printed. */
     public static void log(String userId, String feature, String reply) {
-        FileManager.appendLine(FileManager.AI_LOG_FILE, TextUtil.join(TextUtil.now(), userId, feature, reply));
+        try {
+            FileManager.appendLine(FileManager.AI_LOG_FILE, TextUtil.join(TextUtil.now(), userId, feature, reply));
+        } catch (exception.SaveFailedException e) {
+            System.out.println("[AILogger] " + e.getMessage());
+        }
     }
 
     /** Lines from today. userId null = all users. */

@@ -130,7 +130,8 @@ public class FaqManager {
     }
 
     /** Writes every stored object back to its txt file. */
-    public void save() {
+    public void save()
+            throws exception.SaveFailedException {
         String[] lines = new String[entryCount];
         for (int i = 0; i < entryCount; i++) {
             lines[i] = entries[i].toFileLine();
@@ -192,7 +193,7 @@ public class FaqManager {
 
     /** The Admin adds an entry (at least one keyword, limited length, limited number). */
     public FaqEntry add(User admin, String keywords, String answer)
-            throws UnauthorizedException, InvalidInputException, ArrayFullException {
+            throws UnauthorizedException, InvalidInputException, ArrayFullException, exception.SaveFailedException {
         requireAdmin(admin);
         String k = TextUtil.requireText("Keywords", keywords, 150);
         String a = TextUtil.requireText("Answer", answer, 1000);
@@ -210,7 +211,7 @@ public class FaqManager {
     }
 
     /** number is 1-based, as shown on the screen. */
-    public void delete(User admin, int number) throws UnauthorizedException, NotFoundException {
+    public void delete(User admin, int number) throws UnauthorizedException, NotFoundException, exception.SaveFailedException {
         requireAdmin(admin);
         if (number < 1 || number > entryCount) {
             throw new NotFoundException("There is no FAQ entry number " + number + ".");

@@ -64,6 +64,14 @@ public class PostApi extends ApiHandler {
             }
             case "edit": {
                 User u = needStudent(r);
+                // Validate the price BEFORE anything is saved, so a bad price
+                // cannot leave a half-edited post (title saved, price not).
+                if (group.equals("SALE") && !r.get("price").isEmpty()) {
+                    double price = r.getDouble("price", "Price");
+                    if (!Double.isFinite(price) || price <= 0 || price > 100000) {
+                        throw new InvalidInputException("Price must be more than RM 0 and at most RM 100000.");
+                    }
+                }
                 hub.posts.editPost(u, r.get("id"), group, r.get("title"), r.get("description"));
                 if (group.equals("SALE") && !r.get("price").isEmpty()) {
                     hub.posts.editPrice(u, r.get("id"), r.getDouble("price", "Price"));

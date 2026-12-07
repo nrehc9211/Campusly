@@ -240,6 +240,7 @@ function shell(active) {
         <button data-pov="3rd" class="${POV === '3rd' ? 'on' : ''}">${icon('eye')}<span>3rd-person overview</span></button>
         <button data-pov="1st" class="${POV === '1st' ? 'on first' : ''}">${icon('hand')}<span>1st-person POV hand</span></button></div>`
       : `<label class="search">${icon('search')}<input id="top-search" placeholder="SEARCH THIS PAGE…" aria-label="Search this page"></label>`}
+    ${!admin && !ME.profileComplete ? `<a class="profile-pill" href="#/profile" title="Complete your profile to host or join a team"><i></i>Complete profile ${ME.profilePercent}%</a>` : ''}
     <button class="user-btn" id="user-btn">${icon('user')}<span class="nm"><b>${esc(ME.displayName)}</b>${admin ? ' · Admin' : ''}</span> ⌄</button>
   </header>
   <main class="main ${hub ? 'hub-main' : ''}" id="main"><div class="empty">LOADING…</div></main>
@@ -355,7 +356,7 @@ function userMenu() {
   const old = $('.user-menu'); if (old) { old.remove(); return; }
   const m = document.createElement('div'); m.className = 'user-menu';
   m.innerHTML = `<div class="who"><b>${esc(ME.displayName)}</b><div class="small muted">${ME.role === 'ADMIN' ? 'Admin' : 'Student'} · ${esc(ME.email)}</div></div>
-    ${ME.role === 'ADMIN' ? '' : '<a href="#/profile">Profile &amp; settings</a>'}<button id="logout-btn">Log out</button>`;
+    ${ME.role === 'ADMIN' ? '' : `<a href="#/profile">${ME.profileComplete ? 'Profile &amp; settings' : `Complete your profile (${ME.profilePercent}%)`}</a>`}<button id="logout-btn">Log out</button>`;
   document.body.appendChild(m);
   $('#logout-btn', m).onclick = logout;
   setTimeout(() => document.addEventListener('click', function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
@@ -419,7 +420,7 @@ function pageWelcome(section) {
   reactPage('welcome', { section: section || '', go: goHash, toast, api });
 }
 async function afterLogin() { await loadMe(); location.hash = ME.role === 'ADMIN' ? '#/admin/overview' : '#/dashboard'; }
-async function afterSignup() { await loadMe(); toast('Account created!'); location.hash = '#/profile'; }
+async function afterSignup() { await loadMe(); toast('Account created! Complete your profile any time from the top right.'); location.hash = '#/dashboard'; }
 function pageLogin() { reactPage('auth', { mode: 'login', api, onLoggedIn: afterLogin, onSignedUp: afterSignup, go: goHash }); }
 function pageSignup() { reactPage('auth', { mode: 'signup', api, onLoggedIn: afterLogin, onSignedUp: afterSignup, go: goHash }); }
 
