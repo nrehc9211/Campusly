@@ -288,9 +288,66 @@ function dropPlanets() { PAGE_SPRITES.forEach(s => s.unmount()); PAGE_SPRITES = 
 async function ensureFab() {
   if (FAB) return;
   const b = document.createElement('button'); b.className = 'fab'; b.id = 'fab'; b.title = 'Ask Campus AI'; b.setAttribute('aria-label', 'Ask Campus AI');
-  b.innerHTML = '<span class="fab-planet"></span>'; b.onclick = toggleChatPopup; $('#fab-root').appendChild(b);
-  const me = FAB = { el: b, sprite: null };
-  try { const mod = await import('./dist/hub-disc.js?t=' + RX_TS); if (FAB === me) me.sprite = mod.mountPlanet($('.fab-planet', b)); } catch (e) { /* the CSS planet stays */ }
+  b.innerHTML = '<span class="fab-body"><span class="fab-planet"></span><span class="fab-stars"><i>✦</i><i>✦</i><i>✦</i></span><span class="fab-say">Whoa… so dizzy!</span></span>';
+  b.onclick = () => { if (b.dataset.dragged) { delete b.dataset.dragged; return; } toggleChatPopup(); };   // the end of a drag is not a click
+  $('#fab-root').appendChild(b);
+  const me = FAB = { el: b, sprite: null, fx: { dizzy: 0 } };
+  fabPlay(b, me.fx);
+  try { const mod = await import('./dist/hub-disc.js?t=' + RX_TS); if (FAB === me) me.sprite = mod.mountPlanet($('.fab-planet', b), null, me.fx); } catch (e) { /* the CSS planet stays */ }
+}
+/**
+ * Play with the little planet: drag it and it springs back to its corner when let go;
+ * rub it fast (or shake it while dragging) and it gets dizzy for a few seconds.
+ * fx.dizzy is read by the planet's eyes (dist/hub-disc.js), which then roll round.
+ */
+function fabPlay(b, fx) {
+  const body = $('.fab-body', b), pos = { x: 0, y: 0, vx: 0, vy: 0 };
+  let drag = null, rub = 0, lastT = 0, lx = 0, ly = 0, raf = 0;
+  const show = () => { body.style.transform = `translate(${pos.x}px, ${pos.y}px) rotate(${Math.max(-25, Math.min(25, pos.vx * 1.2))}deg)`; };
+  const dizzy = () => {
+    if (b.classList.contains('dizzy')) return;
+    b.classList.add('dizzy'); fx.dizzy = 1;
+    setTimeout(() => { b.classList.remove('dizzy'); fx.dizzy = 0; }, 3000);
+  };
+  const rubbed = e => {   // fast back-and-forth movement fills up "rub"; it drains away in about a second
+    const now = performance.now();
+    if (lastT) rub = rub * Math.exp(-(now - lastT) / 800) + Math.hypot(e.clientX - lx, e.clientY - ly);
+    lastT = now; lx = e.clientX; ly = e.clientY;
+    if (rub > 750) { rub = 0; dizzy(); }
+  };
+  const springBack = () => {   // a bouncy spring pulls it home
+    cancelAnimationFrame(raf);
+    const step = () => {
+      if (drag) return;
+      pos.vx = (pos.vx - pos.x * 0.12) * 0.8; pos.vy = (pos.vy - pos.y * 0.12) * 0.8;
+      pos.x += pos.vx; pos.y += pos.vy; show();
+      if (Math.abs(pos.x) + Math.abs(pos.y) + Math.abs(pos.vx) + Math.abs(pos.vy) > 0.3) raf = requestAnimationFrame(step);
+      else { pos.x = pos.y = pos.vx = pos.vy = 0; body.style.transform = ''; }
+    };
+    raf = requestAnimationFrame(step);
+  };
+  b.addEventListener('pointerenter', () => { lastT = 0; });
+  b.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    drag = { sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y, moved: false };
+    cancelAnimationFrame(raf); try { b.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
+  });
+  b.addEventListener('pointermove', e => {
+    rubbed(e);
+    if (!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;   // a small wobble is still a click
+    drag.moved = true; b.classList.add('dragging');
+    const nx = drag.ox + dx, ny = drag.oy + dy;
+    pos.vx = nx - pos.x; pos.vy = ny - pos.y; pos.x = nx; pos.y = ny; show();
+  });
+  const release = () => {
+    if (!drag) return;
+    if (drag.moved) b.dataset.dragged = '1';
+    drag = null; b.classList.remove('dragging'); springBack();
+  };
+  b.addEventListener('pointerup', release);
+  b.addEventListener('pointercancel', release);
 }
 function dropFab() { if (!FAB) return; if (FAB.sprite) FAB.sprite.unmount(); FAB.el.remove(); FAB = null; }
 
@@ -348,7 +405,7 @@ async function ensureHubDisc() {
   let mod;
   try { mod = await import('./dist/hub-disc.js?t=' + RX_TS); } catch (e) { DISC = null; return; }
   if (DISC !== 'loading') return;   // left the hub while loading
-  DISC = mod.mountDisc($('#hub-disc')); document.body.classList.add('hub-disc-on');
+  DISC = mod.mountDisc($('#hub-disc'), Galaxy.view); document.body.classList.add('hub-disc-on');   // the disc turns with the hub camera
 }
 function dropHubDisc() { if (DISC && DISC !== 'loading') DISC.unmount(); DISC = null; document.body.classList.remove('hub-disc-on'); }
 function unmountReact() {
@@ -429,7 +486,8 @@ function pageDashboardHero() {
   const h = $('.hub-hero'); if (!h) return;
   h.innerHTML = `<div class="eyebrow">${icon('compass')}${POV === '3rd' ? 'Galactic hub // hover or select any celestial portal' : '1st-person neural link // aim fingertip at a universe'}</div>
     ${POV === '3rd' ? '<h1>Big campus.<br><span>Closer connections.</span></h1>' : '<h1 class="tac">Reach out &amp; touch a portal.</h1>'}
-    <div class="hello">Welcome back, ${esc(ME.displayName)} · hover to preview · click to enter</div>`;
+    <div class="hello">Welcome back, ${esc(ME.displayName)} · hover to preview · click to enter</div>
+    <div class="hello drag-hint">Drag to turn the galaxy in 3D · double-click to reset</div>`;
 }
 
 /* ================= teammate finder ================= */
