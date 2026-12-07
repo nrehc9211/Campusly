@@ -33,6 +33,8 @@ attribute vec4 aSeed;
 attribute float aKind;
 uniform float uTime;
 uniform float uTilt;
+uniform float uYaw;
+uniform float uBulge;
 uniform float uDist;
 uniform float uAspect;
 uniform float uHalfH;
@@ -46,6 +48,9 @@ uniform float uJetLen;
 uniform float uJetSpread;
 varying float vAlpha;
 varying float vRamp;
+varying float vCore;
+varying vec3 vTint;
+varying float vTintAmt;
 const float FOCAL = ${FOCAL.toFixed(6)};
 const float ROUT = ${ROUT.toFixed(1)};
 const float WIND = ${WIND.toFixed(3)};
@@ -56,12 +61,20 @@ void kill() {
     gl_PointSize = 0.0;
     vAlpha = 0.0;
     vRamp = 0.0;
+    vCore = 0.0;
+    vTint = vec3(1.0);
+    vTintAmt = 0.0;
 }
+// CAMPUSLY: turn the galaxy around its axis (the hub can be dragged)
+vec3 yawed(vec3 v) { float c = cos(uYaw), s = sin(uYaw); return vec3(c * v.x - s * v.z, v.y, s * v.x + c * v.z); }
 void main() {
     float rIn = max(uCore * 1.32, ${RIN_FLOOR.toFixed(1)});
     vec3 p;
     float bright;
     float ramp;
+    float coreGlow = 0.0;
+    vec3 tint = vec3(1.0);
+    float tintAmt = 0.0;
     if (aKind == 0.0) {
         float r = sqrt(mix(0.0, ROUT * ROUT, aSeed.x));
         float f = clamp(r / max(ROUT, 1e-3), 0.0, 1.0);
@@ -72,12 +85,33 @@ void main() {
         float arm = pow(0.5 + 0.5 * cos(armAngle), ${ARM_SHARPNESS.toFixed(1)});
         float flare = 0.30 + 0.70 * pow(f, 1.2);
         float y = aSeed.z * THICKNESS * uScatter * flare;
-        p = vec3(r * cos(th), y, r * sin(th));
+        float bulge = exp(-pow(f / 0.17, 2.0)) * uBulge;   // CAMPUSLY: thick, glowing core
+        y += aSeed.z * ROUT * 0.085 * bulge * (0.6 + 0.4 * aSeed.w);
+        coreGlow = bulge;
+        p = yawed(vec3(r * cos(th), y, r * sin(th)));
         float radial = 1.0 - smoothstep(0.45, 1.0, f);
         radial *= 1.0 + 1.4 * exp(-pow((f - 0.32) / 0.20, 2.0));
         float farSide = 0.5 - 0.5 * (p.z / max(r, 1e-3));
-        bright = radial * (0.34 + 0.75 * arm) * mix(0.62, 1.0, farSide) * 1.45;
+        bright = radial * (0.34 + 0.75 * arm) * mix(0.62, 1.0, farSide) * 1.45 * (1.0 + 0.9 * coreGlow);
         ramp = clamp((1.0 - f) * 0.55 + arm * 0.55, 0.0, 1.0);
+        // CAMPUSLY: pink star-forming knots and young blue clusters on the arms, dark dust lanes beside them
+        float knot = step(0.94, aSeed.w) * step(0.55, arm) * step(0.18, f) * (1.0 - step(0.88, f));
+        float young = step(0.86, aSeed.w) * (1.0 - step(0.94, aSeed.w)) * step(0.5, arm) * step(0.15, f);
+        float dust = pow(0.5 + 0.5 * cos(armAngle + 0.9), 8.0) * smoothstep(0.12, 0.3, f) * (1.0 - smoothstep(0.75, 1.0, f));
+        bright *= (1.0 - 0.55 * dust) * (1.0 + 0.9 * knot + 0.4 * young);
+        tint = knot > 0.5 ? vec3(1.0, 0.42, 0.78) : vec3(0.55, 0.82, 1.0);
+        tintAmt = knot * 0.85 + young * 0.6;
+    } else if (uBulge > 0.0) {
+        // CAMPUSLY: the jet stars are not used on the hub, so they become a round, glowing bulge
+        if (aSeed.z > 0.62) { kill(); return; }
+        float rb = ROUT * 0.30 * pow(aSeed.x, 1.6) * uBulge + 0.6;
+        float az = aSeed.y + ORBIT * 0.35 * uTime;
+        float v = aSeed.w * 2.0 - 1.0, hz = sqrt(max(0.0, 1.0 - v * v));
+        p = yawed(vec3(rb * hz * cos(az), rb * 0.7 * v, rb * hz * sin(az)));
+        float fb = rb / (ROUT * 0.30);
+        bright = (1.0 - smoothstep(0.0, 1.0, fb)) * 0.55 + 0.08;
+        ramp = 0.9;
+        coreGlow = 1.0 - 0.6 * fb;
     } else {
         if (aSeed.w > uJetAmount) { kill(); return; }
         float u = fract(aSeed.x + ${JET_FLOW.toFixed(3)} * uTime);
@@ -85,7 +119,7 @@ void main() {
         float cone = tan(uJetSpread) * climb * (0.30 + 0.70 * u) + uCore * 0.35;
         float rr = aSeed.z * cone;
         float az = aSeed.y + climb * ${JET_HELIX.toFixed(4)};
-        p = vec3(rr * cos(az), aKind * climb, rr * sin(az));
+        p = yawed(vec3(rr * cos(az), aKind * climb, rr * sin(az)));
         bright = mix(1.0, 0.20, smoothstep(0.0, 1.0, u)) * (0.28 + 0.72 * (1.0 - aSeed.z)) * 1.75;
         ramp = 0.30 + 0.40 * (1.0 - u);
     }
@@ -105,6 +139,9 @@ void main() {
     float optical = px / ${HALO.toFixed(2)};
     if (optical < 1.0) vAlpha *= optical * optical;
     vRamp = ramp;
+    vCore = coreGlow;
+    vTint = tint;
+    vTintAmt = tintAmt;
     gl_PointSize = clamp(px, 1.0, 96.0);
 }
 `;
@@ -115,6 +152,9 @@ uniform vec3 uBase;
 uniform vec3 uAccent;
 varying float vAlpha;
 varying float vRamp;
+varying float vCore;
+varying vec3 vTint;
+varying float vTintAmt;
 void main() {
     vec2 d = gl_PointCoord - 0.5;
     float r2 = dot(d, d) * 4.0;
@@ -124,6 +164,8 @@ void main() {
     float g = core + 0.30 * skirt;
     float e = g * vAlpha;
     vec3 col = mix(uBase, uAccent, vRamp);
+    col = mix(col, vTint, vTintAmt);   // CAMPUSLY: coloured star clusters
+    col = mix(col, vec3(1.0, 0.70, 0.40), clamp(vCore, 0.0, 1.0) * 0.85);   // CAMPUSLY: warm core
     gl_FragColor = vec4(col * e, e);
 }
 `;
@@ -184,7 +226,9 @@ export default function AccretionDisc({
   scatter = 0, blur = 0,
   tilt = 14, core = 7, arms = 4,
   jetAmount = 0, jetLength = 200, jetSpread = 34,
-  className = '', style
+  className = '', style,
+  bulge = 0,     // CAMPUSLY: 0 = flat (original), 100 = thick glowing core
+  view = null   // CAMPUSLY: { yaw, tilt } in radians, read every frame (the hub camera)
 }) {
   const hostRef = useRef(null);
   const canvasRef = useRef(null);
@@ -195,7 +239,7 @@ export default function AccretionDisc({
     count: Math.round(COUNT_BASE + density * COUNT_PER),
     dotSize: (DOT_REF * dotSize) / 100, speed, distance,
     scatter: scatter / 100, blur: (BLUR_REF * blur) / 100,
-    tilt: (tilt * Math.PI) / 180, core: (core / 100) * ROUT, arms,
+    view, bulge: bulge / 100, tilt: (tilt * Math.PI) / 180, core: (core / 100) * ROUT, arms,
     jetAmount: jetAmount / 100, jetLen: (jetLength / 100) * ROUT, jetSpread: (jetSpread * Math.PI) / 180
   };
 
@@ -209,7 +253,7 @@ export default function AccretionDisc({
     canvas.addEventListener('webglcontextlost', onLost);
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const prog = link(gl, PARTICLE_VERT, PARTICLE_FRAG);
-    const names = ['uTime', 'uTilt', 'uDist', 'uAspect', 'uHalfH', 'uDotSize', 'uBlur', 'uScatter', 'uCore', 'uArms', 'uJetAmount', 'uJetLen', 'uJetSpread', 'uBase', 'uAccent'];
+    const names = ['uTime', 'uTilt', 'uYaw', 'uBulge', 'uDist', 'uAspect', 'uHalfH', 'uDotSize', 'uBlur', 'uScatter', 'uCore', 'uArms', 'uJetAmount', 'uJetLen', 'uJetSpread', 'uBase', 'uAccent'];
     const pu = {}; names.forEach(n => { pu[n] = gl.getUniformLocation(prog, n); });
     const aSeed = gl.getAttribLocation(prog, 'aSeed'), aKind = gl.getAttribLocation(prog, 'aKind');
     const seedBuf = gl.createBuffer(), kindBuf = gl.createBuffer();
@@ -247,7 +291,7 @@ export default function AccretionDisc({
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.useProgram(prog);
-      gl.uniform1f(pu.uTime, t); gl.uniform1f(pu.uTilt, s.tilt); gl.uniform1f(pu.uDist, s.distance);
+      gl.uniform1f(pu.uTime, t); gl.uniform1f(pu.uTilt, s.view ? s.view.tilt : s.tilt); gl.uniform1f(pu.uYaw, s.view ? s.view.yaw : 0); gl.uniform1f(pu.uBulge, s.bulge); gl.uniform1f(pu.uDist, s.distance);
       gl.uniform1f(pu.uAspect, bw / Math.max(bh, 1)); gl.uniform1f(pu.uHalfH, bh * 0.5);
       gl.uniform1f(pu.uDotSize, s.dotSize); gl.uniform1f(pu.uBlur, s.blur); gl.uniform1f(pu.uScatter, s.scatter);
       gl.uniform1f(pu.uCore, s.core); gl.uniform1f(pu.uArms, s.arms); gl.uniform1f(pu.uJetAmount, s.jetAmount);

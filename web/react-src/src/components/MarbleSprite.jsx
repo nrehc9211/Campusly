@@ -288,11 +288,12 @@ const FIT = 0.709;
  * A glass capsule with a coloured sprite inside whose pill eyes look at the cursor and blink.
  * spriteColor tints the sprite; the eyes follow the pointer anywhere on the page.
  */
-export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, frost = 5, reach = 10, lean = 10, blink = 10, float = 12, className = '', style }) {
+// CAMPUSLY: fx = { dizzy: 0 | 1 } is read every frame; when dizzy the eyes roll round and half close.
+export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, frost = 5, reach = 10, lean = 10, blink = 10, float = 12, fx = null, className = '', style }) {
   const hostRef = useRef(null);
   const canvasRef = useRef(null);
   const propsRef = useRef(null);
-  propsRef.current = { spriteColor, scale, frost, reach, lean, blink, float };
+  propsRef.current = { spriteColor, scale, frost, reach, lean, blink, float, fx };
 
   useEffect(() => {
     const host = hostRef.current, canvas = canvasRef.current;
@@ -319,7 +320,7 @@ export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, fro
     let visible = true;
     const io = new IntersectionObserver(es => { visible = es.some(e => e.isIntersecting); }); io.observe(host);
 
-    let yaw = DEF.restX * DEG, pitch = DEF.restY * DEG, leanX = 0, leanY = 0, open = 1, squint = 0;
+    let yaw = DEF.restX * DEG, pitch = DEF.restY * DEG, leanX = 0, leanY = 0, open = 1, squint = 0, dizzy = 0;
     let nextBlink = 1 + Math.random() * 3, blinkT = -1, clock = Math.random() * 10, last = 0, raf = 0;
     const rot = new Float32Array(9);
 
@@ -346,6 +347,13 @@ export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, fro
         lx = Math.max(-1, Math.min(1, dx / 2.5)) * kk; ly = Math.max(-1, Math.min(1, dy / 2.5)) * kk;
       }
       lx += Math.sin(clock * 0.53) * 3 * DEG * fl; ly += Math.sin(clock * 0.41 + 0.7) * 2 * DEG * fl;
+      // CAMPUSLY: dizzy -> the eyes roll round in circles and the body sways
+      dizzy += ((p.fx && p.fx.dizzy ? 1 : 0) - dizzy) * (1 - Math.exp(-dt / 0.25));
+      if (dizzy > 0.01) {
+        const lim = a.maxTurn * DEG;
+        tx += (Math.cos(clock * 11) * lim - tx) * dizzy; ty += (Math.sin(clock * 11) * lim * 0.8 - ty) * dizzy;
+        lx += Math.sin(clock * 7) * 0.4 * dizzy; ly += Math.cos(clock * 7) * 0.25 * dizzy;
+      }
       const kf = 1 - Math.exp(-dt / (a.followMs / 1000));
       yaw += (tx - yaw) * kf; pitch += (ty - pitch) * kf;
       const kl = 1 - Math.exp(-dt / 0.35);
@@ -355,7 +363,7 @@ export default function MarbleSprite({ spriteColor = '#1400F6', scale = 125, fro
       let o = 1;
       if (blinkT >= 0) { blinkT += dt; const u = blinkT / bd; o = u < 0.4 ? 1 - u / 0.4 : Math.min(1, (u - 0.4) / 0.6); if (u >= 1) blinkT = -1; }
       squint += ((pointer.down ? 1 : 0) - squint) * (1 - Math.exp(-dt / 0.06));
-      open = Math.min(o, 1 - squint * 0.8);
+      open = Math.min(o, 1 - squint * 0.8, 1 - dizzy * 0.45);
 
       // draw (device px)
       const sh = sharedGL(); if (!sh) return;

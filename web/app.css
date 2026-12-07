@@ -118,9 +118,16 @@ code { font-family: var(--mono); font-size: 12px; background: var(--field); padd
 .hub-hero h1 span { background: linear-gradient(90deg, #fff, rgba(255, 255, 255, .9), rgba(255, 255, 255, .4)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hub-hero .hello { margin-top: 12px; font-family: var(--mono); font-size: 11px; letter-spacing: .12em; color: rgba(255, 255, 255, .5); text-transform: uppercase; }
 body.hub-hover .hub-main { cursor: pointer; }
+/* the hub galaxy is 3D: drag it to turn (galaxy.js) */
+.hub-main { cursor: grab; touch-action: none; }
+.hub-main .hub-ui { touch-action: auto; }
+body.hub-dragging .hub-main, body.hub-dragging .hub-main * { cursor: grabbing !important; user-select: none; }
+.hub-hero .drag-hint { margin-top: 6px; color: rgba(0, 240, 255, .7); }
+#app-bg { transition: opacity .6s; }
+body:has(.hub-main) #app-bg { opacity: 0; }   /* the hub draws its own 3D sky that turns with the camera */
 body.pov-first .hub-main, body.pov-first .hub-main * { cursor: none; }
 body.pov-first .hub-main .hub-ui a, body.pov-first .hub-main .hub-ui button { cursor: pointer; }
-.hud { pointer-events: none; position: absolute; top: 210px; left: clamp(16px, 3vw, 40px); width: min(290px, calc(100vw - 32px)); padding: 15px 18px; border-radius: 18px; background: rgba(5, 5, 16, .9); backdrop-filter: blur(20px); border: 1px solid var(--c); box-shadow: 0 0 36px color-mix(in srgb, var(--c) 22%, transparent); animation: rise .2s ease-out; }
+.hud { pointer-events: none; position: absolute; top: 228px; left: clamp(16px, 3vw, 40px); width: min(290px, calc(100vw - 32px)); padding: 15px 18px; border-radius: 18px; background: rgba(5, 5, 16, .9); backdrop-filter: blur(20px); border: 1px solid var(--c); box-shadow: 0 0 36px color-mix(in srgb, var(--c) 22%, transparent); animation: rise .2s ease-out; }
 .hud .code { font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--c); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .hud h2 { font-size: 24px; font-weight: 900; margin: 6px 0 0; }
 .hud .feat { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 255, 255, .5); margin-top: 2px; }
@@ -520,6 +527,28 @@ pre.out { white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; li
 .fab:focus-visible { outline: 2px solid #FFB38A; outline-offset: 2px; }
 .fab-planet { position: absolute; inset: 0; filter: drop-shadow(0 0 14px rgba(255, 96, 32, .65)); }
 .fab-planet:empty { inset: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FFB199, #FF5A1F 55%, #7A1F00); }
+/* play with the little planet: drag it (it springs back), rub it and it gets dizzy (app.js fabPlay) */
+.fab { touch-action: none; }
+.fab-body { position: absolute; inset: 0; will-change: transform; }
+.fab.dragging { cursor: grabbing; }
+.fab.dragging:hover { transform: none; }
+.fab.dizzy .fab-planet { animation: fab-wobble .45s ease-in-out infinite; }
+@keyframes fab-wobble { 0%, 100% { transform: rotate(-11deg); } 50% { transform: rotate(11deg) translateY(-3px); } }
+.fab-stars { position: absolute; left: 50%; top: 2px; width: 0; height: 0; display: none; pointer-events: none; }
+.fab.dizzy .fab-stars { display: block; }
+.fab-stars i { position: absolute; left: -7px; top: -9px; font-style: normal; font-size: 15px; color: #FFE27A; text-shadow: 0 0 8px #FFB800; animation: fab-orbit .9s linear infinite; }
+.fab-stars i:nth-child(2) { animation-delay: -.3s; }
+.fab-stars i:nth-child(3) { animation-delay: -.6s; }
+@keyframes fab-orbit {
+  0% { transform: translate(28px, 0) scale(1); opacity: 1; }
+  25% { transform: translate(0, 9px) scale(1.25); opacity: 1; }
+  50% { transform: translate(-28px, 0) scale(1); opacity: 1; }
+  75% { transform: translate(0, -9px) scale(.7); opacity: .55; }
+  100% { transform: translate(28px, 0) scale(1); opacity: 1; }
+}
+.fab-say { position: absolute; right: 88%; top: -6px; padding: 6px 11px; border-radius: 12px 12px 2px 12px; background: rgba(5, 5, 16, .92); border: 1px solid #FFB38A; color: #FFE2C8; font: 600 11px var(--mono); white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(6px) scale(.9); transition: opacity .2s, transform .2s; }
+.fab.dizzy .fab-say { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .fab.dizzy .fab-planet, .fab-stars i { animation: none; } }
 /* text pages: the galaxy stays visible but calmer behind the text */
 .brief h4 em { font-style: normal; color: #FFB38A; }
 @media (max-width: 720px) { .fab { width: 66px; height: 66px; right: 10px; } }
