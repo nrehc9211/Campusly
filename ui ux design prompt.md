@@ -558,4 +558,4 @@ It is a demo only: on Send, show a toast "Thanks! (demo – not sent yet)". No b
   - It scales to fit the column.
 - Under the sheet: the Résumé check list from Java, with red `!` for errors and orange `i` for suggestions.
 - Download PDF uses the print stylesheet, which prints only the sheet at real A4 size with 0 page margin. Download Word builds a real .docx in the browser (docx library, a port of harvard-resume `buildDocx.ts`, exported from the React bundle as `resumeDocxBlob`).
-- Not ported: Google Drive, importing from PDF/Word, and localStorage autosave (Java saves instead, about 0.9 s after typing stops).
+- Not ported: Google Drive, importing from PDF/Word, and localStorage autosave (Java saves instead, about 0.9 s after typing stops). 
